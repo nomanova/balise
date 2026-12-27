@@ -22,7 +22,8 @@
                           HelperText="@(HasToken ? "Leave empty to keep the stored token" : "Needed for private repositories. Read-only access is enough.")" />
             <MudText Typo="Typo.caption" Class="mud-text-secondary">
                 On Bitbucket Cloud, use a token with the scopes read:repository:bitbucket and read:pullrequest:bitbucket.
-                With an API token, the username is x-token-auth.
+                With an API token, the username is x-token-auth. On Azure DevOps, use a personal access token with the
+                scope Code (Read).
             </MudText>
             @if (HasToken)
             {

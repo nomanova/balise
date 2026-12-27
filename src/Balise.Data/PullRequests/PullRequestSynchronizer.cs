@@ -91,12 +91,18 @@ public sealed class PullRequestSynchronizer(
     private async Task<Dictionary<int, StoredPullRequest>> LoadStoredAsync(
         int repositoryId, IReadOnlyList<ProviderPullRequest> page, CancellationToken cancellationToken)
     {
-        var numbers = page.Select(p => p.Number).ToList();
         await using var context = await contextFactory.CreateDbContextAsync(cancellationToken);
-        return await context.PullRequests
-            .Where(p => p.RepositoryId == repositoryId && numbers.Contains(p.Number))
-            .Select(p => new StoredPullRequest(p.Number, p.UpdatedAt, p.FirstCommitAt))
-            .ToDictionaryAsync(p => p.Number, cancellationToken);
+        var stored = new Dictionary<int, StoredPullRequest>();
+        foreach (var numbers in page.Select(p => p.Number).Chunk(500))
+        {
+            var batch = await context.PullRequests
+                .Where(p => p.RepositoryId == repositoryId && numbers.Contains(p.Number))
+                .Select(p => new StoredPullRequest(p.Number, p.UpdatedAt, p.FirstCommitAt))
+                .ToListAsync(cancellationToken);
+            batch.ForEach(p => stored.Add(p.Number, p));
+        }
+
+        return stored;
     }
 
     /// <summary>Reads only the details that the state calls for, because requests are limited.</summary>
@@ -159,7 +165,7 @@ public sealed class PullRequestSynchronizer(
         pullRequest.FirstCommitAt = Earliest(pullRequest.FirstCommitAt, firstCommitAt);
         pullRequest.ReadyAt = activity?.ReadyAt;
         pullRequest.MergedAt = source.State == PullRequestState.Merged
-            ? activity?.MergedAt ?? source.MergeCommitAt ?? source.UpdatedAt
+            ? activity?.MergedAt ?? source.MergedAt ?? source.UpdatedAt
             : null;
         pullRequest.Reviews.AddRange((activity?.Reviews ?? []).Select(r => new PullRequestReview
         {
@@ -208,18 +214,19 @@ public sealed class PullRequestSynchronizer(
             context.ProviderAccounts.Add(account);
         }
 
-        await MatchContributorsAsync(context, import.RepositoryId, accounts, commits, cancellationToken);
+        await MatchContributorsAsync(context, import.RepositoryId, accounts, users, commits, cancellationToken);
         return accounts;
     }
 
     /// <summary>
-    /// Finds out which contributors the accounts belong to. The provider only shows this in commits, where it names
-    /// both the account and the email address.
+    /// Finds out which contributors the accounts belong to. Some providers reveal the email address of an account.
+    /// Others only show it in commits, where they name both the account and the address.
     /// </summary>
     private static async Task MatchContributorsAsync(
         BaliseDbContext context,
         int repositoryId,
         Dictionary<string, ProviderAccount> accounts,
+        IReadOnlyList<ProviderUser> users,
         IReadOnlyList<ProviderCommit> commits,
         CancellationToken cancellationToken)
     {
@@ -242,15 +249,24 @@ public sealed class PullRequestSynchronizer(
                 .Where(c => c.RepositoryId == repositoryId && c.Sha == commit.Sha)
                 .Select(c => (int?)c.ContributorId)
                 .FirstOrDefaultAsync(cancellationToken)
-                ?? await context.Contributors
-                    .Where(c => c.Email == commit.AuthorEmail)
-                    .Select(c => (int?)c.Id)
-                    .FirstOrDefaultAsync(cancellationToken);
+                ?? await FindContributorAsync(context, commit.AuthorEmail, cancellationToken);
+        }
+
+        foreach (var user in users.Where(u => u.Email is not null && accounts[u.Id].ContributorId is null))
+        {
+            accounts[user.Id].ContributorId = await FindContributorAsync(context, user.Email, cancellationToken);
         }
     }
 
+    private static Task<int?> FindContributorAsync(
+        BaliseDbContext context, string? email, CancellationToken cancellationToken) =>
+        context.Contributors
+            .Where(c => c.Email == email)
+            .Select(c => (int?)c.Id)
+            .FirstOrDefaultAsync(cancellationToken);
+
     /// <summary>
-    /// Finds the earliest commit date. The provider gives the date of the last rewrite, such as a rebase, so the
+    /// Finds the earliest commit date. A provider can give the date of the last rewrite, such as a rebase, so the
     /// author date is used for commits that Balise knows itself.
     /// </summary>
     private static async Task<DateTime?> FindFirstCommitAsync(

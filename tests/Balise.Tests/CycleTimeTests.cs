@@ -25,7 +25,7 @@ public sealed class CycleTimeTests
     }
 
     [Fact]
-    public void Without_a_review_only_the_total_and_coding_are_known()
+    public void Without_a_review_only_the_total_and_the_first_phase_are_known()
     {
         var time = CycleTime.From(Create(first: -1, merged: 20, reviews: [], approvals: []));
 
@@ -62,7 +62,7 @@ public sealed class CycleTimeTests
     [Theory]
     [InlineData(null)]
     [InlineData(19)]
-    public void Without_the_original_commits_coding_is_the_time_as_a_draft(int? first)
+    public void Without_the_original_commits_the_first_phase_is_the_time_as_a_draft(int? first)
     {
         var time = CycleTime.From(Create(first, merged: 20, reviews: [], approvals: [9], ready: 6));
 

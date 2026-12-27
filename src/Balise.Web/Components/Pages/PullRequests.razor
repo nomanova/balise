@@ -5,7 +5,7 @@
 @inject ProviderAccountService Accounts
 @inject SyncService Sync
 
-<PageHeader Title="Pull requests" Subtitle="From first commit to merge, for repositories on Bitbucket Cloud" />
+<PageHeader Title="Pull requests" Subtitle="From first commit to merge, for repositories on Bitbucket Cloud and Azure DevOps" />
 
 @if (_report is not null)
 {
@@ -36,10 +36,10 @@
                 </tr>
             </thead>
             <tbody>
-                @Phase("Coding", "First commit until ready for review, or the time as a draft when the first commit is unknown", _report.Coding)
-                @Phase("Waiting for review", "Until the first comment, approval or change request by someone else", _report.Waiting)
-                @Phase("Review", "Until the last approval", _report.Review)
-                @Phase("Merging", "Until the merge", _report.Merging)
+                @Phase("First commit to pull request", "Until it is ready for review. When the first commit is unknown, the time as a draft.", _report.ToPullRequest)
+                @Phase("Time to first response", "Until the first comment, approval or change request by someone else", _report.ToFirstResponse)
+                @Phase("First response to last approval", "Zero when the first response is the only approval", _report.ToLastApproval)
+                @Phase("Last approval to merge", "Until the pull request is merged", _report.ToMerge)
             </tbody>
         </MudSimpleTable>
     </MudPaper>
@@ -52,10 +52,10 @@
         <HeaderContent>
             <MudTh>Pull request</MudTh>
             <MudTh Class="balise-right"><MudTableSortLabel T="MergedPullRequest" SortBy="p => p.Time.Total">Cycle time</MudTableSortLabel></MudTh>
-            <MudTh Class="balise-right"><MudTableSortLabel T="MergedPullRequest" SortBy="p => p.Time.Coding ?? TimeSpan.MinValue">Coding</MudTableSortLabel></MudTh>
-            <MudTh Class="balise-right"><MudTableSortLabel T="MergedPullRequest" SortBy="p => p.Time.Waiting ?? TimeSpan.MinValue">Waiting</MudTableSortLabel></MudTh>
-            <MudTh Class="balise-right"><MudTableSortLabel T="MergedPullRequest" SortBy="p => p.Time.Review ?? TimeSpan.MinValue">Review</MudTableSortLabel></MudTh>
-            <MudTh Class="balise-right"><MudTableSortLabel T="MergedPullRequest" SortBy="p => p.Time.Merging ?? TimeSpan.MinValue">Merging</MudTableSortLabel></MudTh>
+            <MudTh Class="balise-right"><MudTableSortLabel T="MergedPullRequest" SortBy="p => p.Time.ToPullRequest ?? TimeSpan.MinValue">To pull request</MudTableSortLabel></MudTh>
+            <MudTh Class="balise-right"><MudTableSortLabel T="MergedPullRequest" SortBy="p => p.Time.ToFirstResponse ?? TimeSpan.MinValue">To first response</MudTableSortLabel></MudTh>
+            <MudTh Class="balise-right"><MudTableSortLabel T="MergedPullRequest" SortBy="p => p.Time.ToLastApproval ?? TimeSpan.MinValue">To last approval</MudTableSortLabel></MudTh>
+            <MudTh Class="balise-right"><MudTableSortLabel T="MergedPullRequest" SortBy="p => p.Time.ToMerge ?? TimeSpan.MinValue">To merge</MudTableSortLabel></MudTh>
             <MudTh Class="balise-right"><MudTableSortLabel T="MergedPullRequest" SortBy="p => p.MergedAt">Merged</MudTableSortLabel></MudTh>
         </HeaderContent>
         <RowTemplate>
@@ -66,10 +66,10 @@
                 </MudText>
             </MudTd>
             <MudTd DataLabel="Cycle time" Class="balise-right balise-nowrap">@Duration.Format(context.Time.Total)</MudTd>
-            <MudTd DataLabel="Coding" Class="balise-right balise-nowrap">@Duration.Format(context.Time.Coding)</MudTd>
-            <MudTd DataLabel="Waiting" Class="balise-right balise-nowrap">@Duration.Format(context.Time.Waiting)</MudTd>
-            <MudTd DataLabel="Review" Class="balise-right balise-nowrap">@Duration.Format(context.Time.Review)</MudTd>
-            <MudTd DataLabel="Merging" Class="balise-right balise-nowrap">@Duration.Format(context.Time.Merging)</MudTd>
+            <MudTd DataLabel="To pull request" Class="balise-right balise-nowrap">@Duration.Format(context.Time.ToPullRequest)</MudTd>
+            <MudTd DataLabel="To first response" Class="balise-right balise-nowrap">@Duration.Format(context.Time.ToFirstResponse)</MudTd>
+            <MudTd DataLabel="To last approval" Class="balise-right balise-nowrap">@Duration.Format(context.Time.ToLastApproval)</MudTd>
+            <MudTd DataLabel="To merge" Class="balise-right balise-nowrap">@Duration.Format(context.Time.ToMerge)</MudTd>
             <MudTd DataLabel="Merged" Class="balise-right balise-nowrap">@context.MergedAt.ToString("d MMM yyyy")</MudTd>
         </RowTemplate>
         <NoRecordsContent>No pull requests were merged in this period, or they have not been imported yet.</NoRecordsContent>

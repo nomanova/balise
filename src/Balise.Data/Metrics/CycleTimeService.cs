@@ -59,10 +59,10 @@ public sealed class CycleTimeService(IDbContextFactory<BaliseDbContext> contextF
             items.Count,
             items.Count(p => !p.IsReviewed),
             DurationSummary.From(items.Select(p => (TimeSpan?)p.Time.Total)),
-            DurationSummary.From(items.Select(p => p.Time.Coding)),
-            DurationSummary.From(items.Select(p => p.Time.Waiting)),
-            DurationSummary.From(items.Select(p => p.Time.Review)),
-            DurationSummary.From(items.Select(p => p.Time.Merging)),
+            DurationSummary.From(items.Select(p => p.Time.ToPullRequest)),
+            DurationSummary.From(items.Select(p => p.Time.ToFirstResponse)),
+            DurationSummary.From(items.Select(p => p.Time.ToLastApproval)),
+            DurationSummary.From(items.Select(p => p.Time.ToMerge)),
             bucketSize,
             ActivityTrend.ListStarts(from ?? firstMerge, to, bucketSize)
                 .Select(start => new CycleTimeBucket(

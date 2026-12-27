@@ -1,8 +1,8 @@
 using System.Net;
-using System.Text;
 using Balise.Core.Entities;
 using Balise.Core.Git;
 using Balise.Core.Providers;
+using Balise.Tests.Support;
 
 namespace Balise.Tests;
 
@@ -10,7 +10,7 @@ public sealed class BitbucketPullRequestProviderTests : IDisposable
 {
     private static readonly GitRemote Remote = new("https://bitbucket.org/team/web.git", "x-token-auth", "secret");
 
-    private readonly StubHandler _handler = new();
+    private readonly StubHttpHandler _handler = new();
     private readonly HttpClient _httpClient;
     private readonly BitbucketPullRequestProvider _provider;
 
@@ -125,7 +125,7 @@ public sealed class BitbucketPullRequestProviderTests : IDisposable
     [InlineData(HttpStatusCode.Unauthorized, "did not accept")]
     [InlineData(HttpStatusCode.Forbidden, "read:pullrequest:bitbucket")]
     [InlineData(HttpStatusCode.BadGateway, "502")]
-    [InlineData(HttpStatusCode.Redirect, "302")]
+    [InlineData(HttpStatusCode.Redirect, "did not accept")]
     [InlineData(HttpStatusCode.OK, "unexpected response")]
     public async Task Explains_failures_without_revealing_the_token(HttpStatusCode status, string expected)
     {
@@ -152,24 +152,4 @@ public sealed class BitbucketPullRequestProviderTests : IDisposable
     public void Dispose() => _httpClient.Dispose();
 
     private static DateTime Utc(int day, int hour) => new(2026, 6, day, hour, 0, 0, DateTimeKind.Utc);
-
-    private sealed class StubHandler : HttpMessageHandler
-    {
-        private readonly Queue<(HttpStatusCode Status, string Content)> _responses = new();
-
-        public List<(Uri Uri, string? Authorization)> Requests { get; } = [];
-
-        public void Respond(string content, HttpStatusCode status = HttpStatusCode.OK) =>
-            _responses.Enqueue((status, content));
-
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
-        {
-            Requests.Add((request.RequestUri!, request.Headers.Authorization?.ToString()));
-            var (status, content) = _responses.Dequeue();
-            return Task.FromResult(new HttpResponseMessage(status)
-            {
-                Content = new StringContent(content, Encoding.UTF8, "application/json"),
-            });
-        }
-    }
 }

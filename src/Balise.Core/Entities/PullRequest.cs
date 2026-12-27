@@ -7,7 +7,8 @@ public enum PullRequestState
     Declined = 2,
 }
 
-/// <summary>A pull request as last seen at the provider. Reviews are only stored once it is merged.</summary>
+/// <summary>A pull request as last seen at the provider. Reviews are only stored once it is merged, and
+/// open ones only when the provider tells when they were updated.</summary>
 public class PullRequest
 {
     public long Id { get; set; }

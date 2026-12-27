@@ -11,15 +11,19 @@ public sealed record PullRequestTimeline(
 
 /// <summary>How long a merged pull request took. A phase is null when it cannot be determined.</summary>
 /// <param name="Total">From the first commit to the merge, or from its creation when the first commit is not known.</param>
-/// <param name="Coding">
+/// <param name="ToPullRequest">
 /// From the first commit until the pull request was ready for review. When the first commit is not known, this is the
-/// time it was a draft, which is a minimum.
+/// time it was a draft, which is a minimum. Work before the first commit is not included, so this is not coding time.
 /// </param>
-/// <param name="Waiting">From then until the first review.</param>
-/// <param name="Review">From the first review until the last approval.</param>
-/// <param name="Merging">From the last approval until the merge.</param>
+/// <param name="ToFirstResponse">From then until the first review. Includes the time spent on reviewing.</param>
+/// <param name="ToLastApproval">From the first review until the last approval. Zero when they are the same.</param>
+/// <param name="ToMerge">From the last approval until the merge.</param>
 public sealed record CycleTime(
-    TimeSpan Total, TimeSpan? Coding, TimeSpan? Waiting, TimeSpan? Review, TimeSpan? Merging)
+    TimeSpan Total,
+    TimeSpan? ToPullRequest,
+    TimeSpan? ToFirstResponse,
+    TimeSpan? ToLastApproval,
+    TimeSpan? ToMerge)
 {
     public static CycleTime From(PullRequestTimeline timeline)
     {
@@ -29,8 +33,8 @@ public sealed record CycleTime(
             ? readyAt
             : timeline.CreatedAt;
 
-        // Without the first commit, only the time as a draft is known to be coding.
-        var codingStart = firstCommit ?? (ready > timeline.CreatedAt ? timeline.CreatedAt : null);
+        // Without the first commit, only the time as a draft is known.
+        var start = firstCommit ?? (ready > timeline.CreatedAt ? timeline.CreatedAt : null);
 
         var firstReview = FindFirst(timeline.Reviews.Concat(timeline.Approvals), timeline.MergedAt);
         var lastApproval = FindLast(timeline.Approvals, timeline.MergedAt);
@@ -40,7 +44,7 @@ public sealed record CycleTime(
         lastApproval = Latest(lastApproval, ready);
         return new CycleTime(
             timeline.MergedAt - (firstCommit ?? timeline.CreatedAt),
-            ready - codingStart,
+            ready - start,
             firstReview - ready,
             lastApproval - firstReview,
             timeline.MergedAt - lastApproval);

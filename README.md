@@ -1,8 +1,8 @@
 # Balise
 
 Balise analyses git repositories and shows engineering activity over time: commits, lines added and removed,
-active contributors and active days, per repository and per contributor. For repositories on Bitbucket Cloud, it also
-shows the cycle time of pull requests.
+active contributors and active days, per repository and per contributor. For repositories on Bitbucket Cloud and
+Azure DevOps Services, it also shows the cycle time of pull requests.
 
 ## Running
 
@@ -18,6 +18,8 @@ also need an access token; read-only access is enough.
 On Bitbucket Cloud, create an API token with the scopes `read:repository:bitbucket` and `read:pullrequest:bitbucket`,
 and enter `x-token-auth` as the username. Without the second scope, commits are still imported but pull requests are
 not.
+
+On Azure DevOps, create a personal access token with the scope **Code (Read)**. Any username works.
 
 > [!WARNING]
 > Balise has no authentication yet. Anyone who can reach it can see all data and change repositories, so only run
@@ -65,27 +67,33 @@ Run a single instance of Balise per data directory.
 
 ## How cycle time is measured
 
-The **Pull requests** page covers pull requests on Bitbucket Cloud that were merged in the selected period, by UTC date.
+The **Pull requests** page covers pull requests on Bitbucket Cloud and Azure DevOps Services that were merged in the
+selected period, by UTC date.
 
 | Phase | From | Until |
 |---|---|---|
-| Coding | First commit | Pull request created, or marked as ready if it was a draft |
-| Waiting for review | Ready for review | First comment, approval or change request by someone else |
-| Review | First review | Last approval before the merge |
-| Merging | Last approval | Merge |
+| First commit to pull request | First commit | Pull request created, or marked as ready if it was a draft |
+| Time to first response | Ready for review | First comment, approval or change request by someone else |
+| First response to last approval | First response | Last approval before the merge |
+| Last approval to merge | Last approval | Merge |
 
+- Work before the first commit is not visible in git, so the first phase is not the time spent on coding. It is short
+  when people commit once they are done. The time to the first response includes the time the reviewer needed.
 - The cycle time runs from the first commit to the merge. When the first commit is not known, it starts at the creation
   of the pull request. This happens when a merge replaced the original commits, such as with a squash, before Balise
-  saw the pull request open. Coding is then the time it was a draft, which is a minimum, or left out if it never was a
-  draft.
+  saw the pull request open. The first phase is then the time it was a draft, which is a minimum, or left out if it
+  never was a draft. Azure DevOps keeps the original commits, so there this does not happen.
 - Bitbucket gives the date on which a commit was last rewritten. Balise uses the original date for commits that are on
-  the default branch. For others, a rebase makes the coding time shorter.
-- A phase that cannot be determined is left out. Without an approval, for example, there is no review or merging time.
+  the default branch. For others, a rebase makes the first phase shorter.
+- A phase that cannot be determined is left out. Without an approval, for example, the last two phases are not known.
 - Pull requests and reviews by bots and by excluded contributors do not count, and reviews by the author do not either.
   Apps are recognised as bots. Mark other automated accounts at the bottom of the **Pull requests** page.
-- Accounts are matched to contributors through the commits in their pull requests. An excluded contributor whose
-  account was not matched still counts; mark the account as a bot instead.
-- Bitbucket limits the number of requests per hour. When the limit is reached, the import continues at the next sync, so
+- Accounts are matched to contributors through the commits in their pull requests on Bitbucket, and through the email
+  address they sign in with on Azure DevOps. An excluded contributor whose account was not matched still counts; mark
+  the account as a bot instead.
+- On Azure DevOps, **Approved with suggestions** counts as an approval, and **Wait for author** and **Rejected** as a
+  change request.
+- Providers limit the number of requests. When the limit is reached, the import continues at the next sync, so
   the first import of a large repository can take several hours. It starts with the oldest pull requests.
 
 ## Development

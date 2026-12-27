@@ -23,8 +23,8 @@ Needed before Balise holds more sensitive data or serves more people.
 - [ ] **Provider connections:** connect to an Azure DevOps organisation or Bitbucket workspace once, instead of adding a
   URL and token per repository. Discover its repositories automatically.
 - [ ] **Provider abstraction:** a common model for pull requests, reviews, pipelines and deployments, with incremental
-  import, rate limiting and backfill. Pull requests and reviews from Bitbucket Cloud are
-  done. Azure DevOps is next, and also offers work items. Other providers are not planned.
+  import, rate limiting and backfill. Pull requests and reviews from Bitbucket Cloud
+  and Azure DevOps are done. Other providers are not planned.
 - [x] **Provider accounts:** match accounts to contributors, building on linked identities.
 - [ ] **Webhooks:** request a sync on a push or pull request event, through `SyncService.RequestAsync`.
 - [ ] **Postgres and MSSQL:** support larger installations.
@@ -48,7 +48,8 @@ Possible with the existing clones, without provider access. Most items need an `
 
 The largest gain in insight. Squash merges hide the original commits, so this has to come from the provider.
 
-- [x] **Cycle time:** from first commit to merge, split into coding, waiting for review, review and merging.
+- [x] **Cycle time:** from first commit to merge, split at the pull request, the first response and the last
+  approval.
 - [x] **Time to first review**
 - [ ] **Review rounds:** how often a pull request goes back to the author.
 - [ ] **Pull request size**, and how it relates to cycle time.
@@ -74,6 +75,8 @@ The [DORA metrics](https://dora.dev/guides/dora-metrics/), per service and team.
 
 - [ ] **Issue tracker integration:** Azure Boards and Jira, linked through issue keys in branches, commits and pull
   requests, and through the work item links of Azure DevOps.
+- [ ] **Start of the work:** measure from the moment the work item became active until the pull request. Git does not
+  show work before the first commit.
 - [ ] **Issue flow:** cycle time, throughput, work in progress and time spent blocked.
 - [ ] **Investment balance:** share of effort going to features, maintenance, bugs and unplanned work.
 - [ ] **Forecasts:** likely completion dates based on past throughput, shown as a range.
@@ -108,5 +111,4 @@ The [DORA metrics](https://dora.dev/guides/dora-metrics/), per service and team.
 
 ## Suggested next milestone
 
-Workspace connections and teams, then pull request cycle time for Azure DevOps. Authentication should come first if more
-people get access.
+Provider connections and teams. Authentication should come first if more people get access.

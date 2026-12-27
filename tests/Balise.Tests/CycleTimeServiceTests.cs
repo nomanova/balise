@@ -48,7 +48,7 @@ public sealed class CycleTimeServiceTests : IDisposable
 
         Assert.Equal((2, 1), (report.Merged, report.MergedWithoutReview));
         Assert.Equal(new DurationSummary(2, Hours(15), Hours(17.5)), report.Total);
-        Assert.Equal(new DurationSummary(1, Hours(5), Hours(5)), report.Waiting);
+        Assert.Equal(new DurationSummary(1, Hours(5), Hours(5)), report.ToFirstResponse);
         Assert.Equal(["api", "web"], report.PullRequests.Select(p => p.RepositoryName));
         Assert.Equal(30, report.Trend.Count);
         Assert.Equal(new CycleTimeBucket(Today.AddDays(-29), 1, Hours(10)), report.Trend[0]);
@@ -78,7 +78,7 @@ public sealed class CycleTimeServiceTests : IDisposable
 
         var report = await GetAsync();
         Assert.Equal(1, report.Merged);
-        Assert.Equal(Hours(4), report.Waiting!.Median);
+        Assert.Equal(Hours(4), report.ToFirstResponse!.Median);
     }
 
     [Fact]
@@ -101,7 +101,7 @@ public sealed class CycleTimeServiceTests : IDisposable
     {
         Add(_web, _ada, Today, hours: 10,
             reviews: [(_ada, ReviewKind.Comment, 1), (_bob, ReviewKind.Approval, 2)]);
-        Assert.Equal(Hours(2), (await GetAsync()).Waiting!.Median);
+        Assert.Equal(Hours(2), (await GetAsync()).ToFirstResponse!.Median);
 
         await new ContributorService(_database, _database.Writer).LinkAsync(_bobContributor.Id, _adaContributor.Id);
 

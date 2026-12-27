@@ -3,9 +3,10 @@ namespace Balise.Core.Entities;
 public enum GitProvider
 {
     Bitbucket = 1,
+    AzureDevOps = 2,
 }
 
-/// <summary>A user account at a git provider. Providers do not reveal its email address.</summary>
+/// <summary>A user account at a git provider.</summary>
 public class ProviderAccount
 {
     public int Id { get; set; }

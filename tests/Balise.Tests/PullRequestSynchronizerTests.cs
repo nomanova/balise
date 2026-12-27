@@ -172,6 +172,23 @@ public sealed class PullRequestSynchronizerTests : IDisposable
     }
 
     [Fact]
+    public async Task Matches_accounts_by_email_address_when_the_provider_reveals_it()
+    {
+        var id = await AddRepositoryAsync();
+        var adaId = await AddCommitAsync(id, "a", "ada@example.com", Start);
+        _provider.PullRequests.Add(
+            Create(1, PullRequestState.Merged, updatedDay: 5) with { Author = Ada with { Email = "ada@example.com" } });
+        _provider.Commits[1] = [new("b", Start, "ada@example.com", null)];
+        _provider.Activities[1] = new(null, null,
+            [new(Bob with { Email = "bob@example.com" }, ReviewKind.Approval, Start.AddDays(2))]);
+
+        await SyncAsync(id);
+
+        var accounts = await new ProviderAccountService(_database, _database.Writer).ListAsync();
+        Assert.Equal([("Ada", adaId), ("Bob", (int?)null)], accounts.Select(a => (a.Name, a.ContributorId)));
+    }
+
+    [Fact]
     public async Task Keeps_the_choice_whether_an_account_is_a_bot()
     {
         var id = await AddRepositoryAsync();

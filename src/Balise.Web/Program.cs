@@ -28,16 +28,17 @@ builder.Services.AddDataProtection()
     .PersistKeysToFileSystem(new DirectoryInfo(baliseOptions.KeysDirectory));
 builder.Services.AddSingleton<ITokenProtector, DataProtectionTokenProtector>();
 builder.Services.AddSingleton<IGitClient, LibGit2GitClient>();
-builder.Services.AddSingleton<IPullRequestProvider>(new BitbucketPullRequestProvider(
-    new HttpClient(new SocketsHttpHandler
-    {
-        AllowAutoRedirect = false,
-        AutomaticDecompression = System.Net.DecompressionMethods.All,
-        PooledConnectionLifetime = TimeSpan.FromMinutes(15),
-    })
-    {
-        Timeout = TimeSpan.FromSeconds(60),
-    }));
+var providerClient = new HttpClient(new SocketsHttpHandler
+{
+    AllowAutoRedirect = false,
+    AutomaticDecompression = System.Net.DecompressionMethods.All,
+    PooledConnectionLifetime = TimeSpan.FromMinutes(15),
+})
+{
+    Timeout = TimeSpan.FromSeconds(60),
+};
+builder.Services.AddSingleton<IPullRequestProvider>(new BitbucketPullRequestProvider(providerClient));
+builder.Services.AddSingleton<IPullRequestProvider>(new AzureDevOpsPullRequestProvider(providerClient));
 builder.Services.AddBaliseData(baliseOptions.DatabasePath);
 builder.Services.AddSingleton<SyncService>();
 builder.Services.AddHostedService(services => services.GetRequiredService<SyncService>());

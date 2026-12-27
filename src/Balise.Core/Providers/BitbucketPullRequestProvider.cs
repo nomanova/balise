@@ -1,7 +1,5 @@
 using System.Globalization;
-using System.Net;
 using System.Net.Http.Headers;
-using System.Net.Http.Json;
 using System.Net.Mail;
 using System.Text.Json;
 using Balise.Core.Entities;
@@ -16,10 +14,12 @@ public sealed class BitbucketPullRequestProvider(HttpClient httpClient) : IPullR
     private const string Host = "bitbucket.org";
     private static readonly Uri ApiRoot = new("https://api.bitbucket.org/2.0/");
 
-    private static readonly JsonSerializerOptions JsonOptions = new()
-    {
-        PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower,
-    };
+    private readonly ProviderApi _api = new(
+        httpClient,
+        "Bitbucket",
+        ApiRoot.Host,
+        "read:pullrequest:bitbucket",
+        new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower });
 
     public GitProvider Provider => GitProvider.Bitbucket;
 
@@ -135,50 +135,10 @@ public sealed class BitbucketPullRequestProvider(HttpClient httpClient) : IPullR
 
     private async Task<T> GetAsync<T>(GitRemote remote, Uri uri, CancellationToken cancellationToken)
     {
-        // Links to next pages come from the response. The token must not go anywhere else.
-        if (uri.Scheme != Uri.UriSchemeHttps || uri.Host != ApiRoot.Host)
-        {
-            throw new ProviderException("Bitbucket returned a link to an unexpected address.");
-        }
-
-        using var request = new HttpRequestMessage(HttpMethod.Get, uri);
-        if (remote.Token is not null)
-        {
-            // Accepted for API tokens and access tokens alike, without the email address of the account.
-            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", remote.Token);
-        }
-
-        try
-        {
-            using var response = await httpClient.SendAsync(request, cancellationToken);
-            if (!response.IsSuccessStatusCode)
-            {
-                throw new ProviderException(Describe(response.StatusCode));
-            }
-
-            return await response.Content.ReadFromJsonAsync<T>(JsonOptions, cancellationToken)
-                ?? throw new ProviderException("Bitbucket returned an unexpected response.");
-        }
-        catch (JsonException exception)
-        {
-            throw new ProviderException("Bitbucket returned an unexpected response.", exception);
-        }
-        catch (Exception exception) when (exception is HttpRequestException or IOException
-            || (exception is OperationCanceledException && !cancellationToken.IsCancellationRequested))
-        {
-            throw new ProviderException("Bitbucket could not be reached.", exception);
-        }
+        // Accepted for API tokens and access tokens alike, without the email address of the account.
+        var authorization = remote.Token is null ? null : new AuthenticationHeaderValue("Bearer", remote.Token);
+        return (await _api.GetAsync<T>(uri, authorization, cancellationToken)).Content;
     }
-
-    private static string Describe(HttpStatusCode status) => status switch
-    {
-        HttpStatusCode.TooManyRequests =>
-            "The request limit of Bitbucket was reached. The import continues at the next sync.",
-        HttpStatusCode.Unauthorized => "Bitbucket did not accept the access token.",
-        HttpStatusCode.Forbidden or HttpStatusCode.NotFound =>
-            "No access to pull requests. The access token needs the scope read:pullrequest:bitbucket.",
-        _ => $"Bitbucket returned an error ({(int)status}).",
-    };
 
     // Users that no longer exist are left out by Bitbucket.
     private static ProviderReview? ToReview(UserJson? user, ReviewKind kind, DateTimeOffset date) =>

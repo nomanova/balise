@@ -13,7 +13,8 @@ public interface IPullRequestProvider
 
     /// <summary>
     /// Lists the pull requests in any state that were updated at or after a time, least recently updated first.
-    /// Returns at most <see cref="PageSize"/>; fewer means that there are no more.
+    /// Returns at most <see cref="PageSize"/>; fewer means that there are no more. A provider that does not tell when
+    /// open pull requests were updated leaves them out, and gives the closing time of the others as update time.
     /// </summary>
     Task<IReadOnlyList<ProviderPullRequest>> ListUpdatedAsync(
         GitRemote remote, DateTime since, CancellationToken cancellationToken);
