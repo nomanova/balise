@@ -16,6 +16,9 @@ See @README.md for the project structure, commands, configuration and how activi
 
 ## Conventions
 
+- **Code navigation:** prefer the `LSP` tool over text search for finding C# definitions, references,
+  implementations and callers, especially before renaming or changing a signature. Use text search for Razor
+  files, which the C# plugin does not cover, for other non-C# files, and when no language server is available.
 - Tests use real SQLite and temporary git repositories, not the EF Core in-memory provider.
 - In lists that refresh during a sync, key rows by ID. `MudTable` replaces its rows on every refresh,
   which makes buttons unclickable.

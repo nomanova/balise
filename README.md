@@ -62,5 +62,12 @@ dotnet tool restore
 dotnet ef migrations add <Name> --project src/Shunt.Data --startup-project src/Shunt.Data
 ```
 
+The repository enables the `csharp-lsp` plugin for [Claude Code](https://code.claude.com/docs). It needs the
+C# language server, which you install once:
+
+```bash
+dotnet tool install --global csharp-ls
+```
+
 Migrations are applied at startup. All syncs start through `SyncService.RequestAsync`, which is also the place for
 a future webhook to call.

@@ -485,3 +485,6 @@ $RECYCLE.BIN/
 
 # Shunt data (database, clones, encryption keys)
 /src/Shunt.Web/data/
+
+# Personal Claude Code settings
+/.claude/settings.local.json
