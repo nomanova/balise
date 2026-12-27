@@ -1,4 +1,4 @@
-# Shunt
+# Balise
 
 See @README.md for the project structure, commands, configuration and how activity is counted.
 

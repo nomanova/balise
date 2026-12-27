@@ -483,8 +483,8 @@ $RECYCLE.BIN/
 # Vim temporary swap files
 *.swp
 
-# Shunt data (database, clones, encryption keys)
-/src/Shunt.Web/data/
+# Balise data (database, clones, encryption keys)
+/src/Balise.Web/data/
 
 # Personal Claude Code settings
 /.claude/settings.local.json
