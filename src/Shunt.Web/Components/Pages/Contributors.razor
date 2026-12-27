@@ -7,7 +7,7 @@
 
 @if (Report is not null)
 {
-    <ActivityFilterBar Selected="Period" ShowRepository="true" RepositoryId="RepositoryFilter" />
+    <ActivityFilterBar Selected="Period" ShowRepositories="true" ProjectId="ProjectFilter" RepositoryId="RepositoryFilter" />
     <BreakdownTable Title="@($"{Report.Contributors.Count:N0} active contributors")" Items="Report.Contributors"
                     LinkPrefix="contributors" LinkQuery="@PeriodQuery">
         <RowActions Context="contributor">

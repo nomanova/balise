@@ -5,8 +5,9 @@ namespace Shunt.Data.Metrics;
 
 /// <param name="From">The first date to include, or null for all history.</param>
 /// <param name="ContributorId">A primary contributor. Includes the commits of identities linked to it.</param>
+/// <param name="ProjectId">Includes only the commits in the repositories of this project.</param>
 public sealed record ActivityFilter(
-    DateOnly? From, DateOnly To, int? RepositoryId = null, int? ContributorId = null);
+    DateOnly? From, DateOnly To, int? RepositoryId = null, int? ContributorId = null, int? ProjectId = null);
 
 public sealed class ActivityService(IDbContextFactory<ShuntDbContext> contextFactory)
 {
@@ -22,6 +23,15 @@ public sealed class ActivityService(IDbContextFactory<ShuntDbContext> contextFac
         if (filter.From is { } firstDate)
         {
             commits = commits.Where(c => c.AuthorDate >= firstDate);
+        }
+
+        if (filter.ProjectId is { } projectId)
+        {
+            var repositoryIds = context.Projects
+                .Where(p => p.Id == projectId)
+                .SelectMany(p => p.Repositories)
+                .Select(r => r.Id);
+            commits = commits.Where(c => repositoryIds.Contains(c.RepositoryId));
         }
 
         if (filter.RepositoryId is { } repositoryId)

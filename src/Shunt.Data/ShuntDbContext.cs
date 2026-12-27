@@ -8,6 +8,8 @@ public class ShuntDbContext(DbContextOptions<ShuntDbContext> options) : DbContex
 {
     public DbSet<TrackedRepository> Repositories => Set<TrackedRepository>();
 
+    public DbSet<Project> Projects => Set<Project>();
+
     public DbSet<Contributor> Contributors => Set<Contributor>();
 
     public DbSet<Commit> Commits => Set<Commit>();
@@ -29,6 +31,17 @@ public class ShuntDbContext(DbContextOptions<ShuntDbContext> options) : DbContex
             entity.Property(r => r.DefaultBranch).HasMaxLength(255);
             entity.Property(r => r.AnalysisFingerprint).HasMaxLength(64);
             entity.HasIndex(r => r.Url).IsUnique();
+        });
+
+        modelBuilder.Entity<Project>(entity =>
+        {
+            entity.Property(p => p.Name).HasMaxLength(200);
+            entity.HasIndex(p => p.Name).IsUnique();
+            entity.HasMany(p => p.Repositories).WithMany().UsingEntity(
+                "ProjectRepositories",
+                right => right.HasOne(typeof(TrackedRepository)).WithMany().HasForeignKey("RepositoryId"),
+                left => left.HasOne(typeof(Project)).WithMany().HasForeignKey("ProjectId"),
+                join => join.HasKey("ProjectId", "RepositoryId"));
         });
 
         modelBuilder.Entity<Contributor>(entity =>

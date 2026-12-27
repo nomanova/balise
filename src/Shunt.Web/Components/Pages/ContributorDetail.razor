@@ -21,7 +21,7 @@
     }
     else
     {
-        <ActivityFilterBar Selected="Period" ShowRepository="true" RepositoryId="RepositoryFilter" />
+        <ActivityFilterBar Selected="Period" ShowRepositories="true" ProjectId="ProjectFilter" RepositoryId="RepositoryFilter" />
         <ActivityTotalsTiles Totals="Report.Totals" ShowContributors="false" />
         <ActivityTrendCharts Report="Report" ShowContributors="false" />
         <BreakdownTable Title="Repositories" Items="Report.Repositories" LinkPrefix="repositories" LinkQuery="@PeriodQuery" />
@@ -82,7 +82,7 @@ else if (_loaded)
         var identities = await Contributors.FindAsync(Id);
         if (identities is not null && identities.Primary.Id != Id)
         {
-            // Only primary identities have a page. The query string holds the selected period and repository.
+            // Only primary identities have a page. The query string holds the selected period, project and repository.
             var query = new Uri(Navigation.Uri).Query;
             Navigation.NavigateTo($"contributors/{identities.Primary.Id}{query}", replace: true);
             return;

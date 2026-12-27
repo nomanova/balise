@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Shunt.Core.Entities;
 using Shunt.Data.Contributors;
 using Shunt.Data.Metrics;
+using Shunt.Data.Projects;
 using Shunt.Tests.Support;
 
 namespace Shunt.Tests;
@@ -63,6 +64,31 @@ public sealed class ActivityServiceTests : IDisposable
 
         var ada = await _service.GetReportAsync(new ActivityFilter(Today.AddDays(-29), Today, ContributorId: AdaId));
         Assert.Equal(new(3, 35, 8, 1, 2), ada.Totals);
+    }
+
+    [Fact]
+    public async Task Filters_by_project()
+    {
+        var projects = new ProjectService(_database, _database.Writer);
+        var apiProject = await projects.AddAsync("API", [ApiId]);
+        var allProject = await projects.AddAsync("All", [WebId, ApiId]);
+        var emptyProject = await projects.AddAsync("Empty", []);
+        var filter = new ActivityFilter(Today.AddDays(-29), Today);
+
+        Assert.Equal(new(1, 5, 5, 1, 1), (await _service.GetReportAsync(filter with { ProjectId = apiProject })).Totals);
+        Assert.Equal(new(5, 142, 58, 2, 3), (await _service.GetReportAsync(filter with { ProjectId = allProject })).Totals);
+        Assert.Equal(0, (await _service.GetReportAsync(filter with { ProjectId = emptyProject })).Totals.Commits);
+    }
+
+    [Fact]
+    public async Task Combines_the_project_with_the_other_filters()
+    {
+        var projects = new ProjectService(_database, _database.Writer);
+        var filter = new ActivityFilter(Today.AddDays(-29), Today, ProjectId: await projects.AddAsync("Web", [WebId]));
+
+        Assert.Equal(2, (await _service.GetReportAsync(filter with { ContributorId = AdaId })).Totals.Commits);
+        Assert.Equal(4, (await _service.GetReportAsync(filter with { RepositoryId = WebId })).Totals.Commits);
+        Assert.Equal(0, (await _service.GetReportAsync(filter with { RepositoryId = ApiId })).Totals.Commits);
     }
 
     [Fact]

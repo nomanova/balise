@@ -17,6 +17,21 @@ namespace Shunt.Data.Migrations
 #pragma warning disable 612, 618
             modelBuilder.HasAnnotation("ProductVersion", "10.0.16");
 
+            modelBuilder.Entity("ProjectRepositories", b =>
+                {
+                    b.Property<int>("ProjectId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("RepositoryId")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("ProjectId", "RepositoryId");
+
+                    b.HasIndex("RepositoryId");
+
+                    b.ToTable("ProjectRepositories");
+                });
+
             modelBuilder.Entity("Shunt.Core.Entities.Commit", b =>
                 {
                     b.Property<long>("Id")
@@ -96,6 +111,25 @@ namespace Shunt.Data.Migrations
                     b.ToTable("Contributors");
                 });
 
+            modelBuilder.Entity("Shunt.Core.Entities.Project", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Name")
+                        .IsUnique();
+
+                    b.ToTable("Projects");
+                });
+
             modelBuilder.Entity("Shunt.Core.Entities.TrackedRepository", b =>
                 {
                     b.Property<int>("Id")
@@ -151,6 +185,21 @@ namespace Shunt.Data.Migrations
                         .IsUnique();
 
                     b.ToTable("Repositories", (string)null);
+                });
+
+            modelBuilder.Entity("ProjectRepositories", b =>
+                {
+                    b.HasOne("Shunt.Core.Entities.Project", null)
+                        .WithMany()
+                        .HasForeignKey("ProjectId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Shunt.Core.Entities.TrackedRepository", null)
+                        .WithMany()
+                        .HasForeignKey("RepositoryId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("Shunt.Core.Entities.Commit", b =>

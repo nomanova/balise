@@ -1,0 +1,85 @@
+@inject ProjectService Projects
+@inject RepositoryService Repositories
+
+<MudDialog>
+    <TitleContent>
+        <MudText Typo="Typo.h6">@(Project is null ? "Add project" : "Edit project")</MudText>
+    </TitleContent>
+    <DialogContent>
+        @if (_error is not null)
+        {
+            <MudAlert Severity="Severity.Error" Dense="true" Class="mb-4">@_error</MudAlert>
+        }
+        <div class="d-flex flex-column gap-3">
+            <MudTextField @bind-Value="_name" Label="Name" AutoFocus="@(Project is null)" Variant="Variant.Outlined" MaxLength="200" />
+            @if (_repositories is not null)
+            {
+                <MudSelect T="int" Label="Repositories" MultiSelection="true" @bind-SelectedValues="_repositoryIds"
+                           ToStringFunc="GetRepositoryName" Variant="Variant.Outlined" MaxHeight="400"
+                           HelperText="A repository can be in several projects">
+                    @foreach (var repository in _repositories)
+                    {
+                        <MudSelectItem T="int" Value="repository.Id">@repository.Name</MudSelectItem>
+                    }
+                </MudSelect>
+            }
+        </div>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="@(() => Dialog.Cancel())">Cancel</MudButton>
+        <MudButton Color="Color.Primary" Variant="Variant.Filled" OnClick="SaveAsync" Disabled="@(_repositories is null || _saving)">
+            @(Project is null ? "Add" : "Save")
+        </MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    private List<TrackedRepository>? _repositories;
+    private IReadOnlyCollection<int> _repositoryIds = [];
+    private string? _name;
+    private bool _saving;
+    private string? _error;
+
+    [CascadingParameter]
+    public IMudDialogInstance Dialog { get; set; } = null!;
+
+    /// <summary>The project to edit, or null to add one.</summary>
+    [Parameter]
+    public Project? Project { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        _name = Project?.Name;
+        _repositoryIds = Project?.Repositories.Select(r => r.Id).ToHashSet() ?? [];
+        _repositories = await Repositories.ListAsync();
+    }
+
+    private string GetRepositoryName(int id) => _repositories?.Find(r => r.Id == id)?.Name ?? "";
+
+    private async Task SaveAsync()
+    {
+        _saving = true;
+        _error = null;
+        try
+        {
+            if (Project is null)
+            {
+                await Projects.AddAsync(_name, _repositoryIds);
+            }
+            else
+            {
+                await Projects.UpdateAsync(Project.Id, _name, _repositoryIds);
+            }
+
+            Dialog.Close();
+        }
+        catch (InvalidProjectException exception)
+        {
+            _error = exception.Message;
+        }
+        finally
+        {
+            _saving = false;
+        }
+    }
+}

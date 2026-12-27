@@ -1,5 +1,6 @@
 @inject NavigationManager Navigation
 @inject PeriodStorage PeriodStorage
+@inject ProjectService Projects
 @inject RepositoryService Repositories
 
 <div class="shunt-filters">
@@ -10,13 +11,25 @@
             <MudSelectItem T="string" Value="period.Key">@period.Label</MudSelectItem>
         }
     </MudSelect>
-    @if (ShowRepository)
+    @if (ShowRepositories)
     {
+        @* A project that no longer exists can still be in the URL, and has to be clearable. *@
+        @if (_projects.Count > 0 || ProjectId is not null)
+        {
+            <MudSelect T="int?" Label="Project" Value="ProjectId" ValueChanged="SelectProject" ToStringFunc="GetProjectName"
+                       Variant="Variant.Outlined" Margin="Margin.Dense" MaxHeight="600" Clearable="@(ProjectId is not null)">
+                <MudSelectItem T="int?" Value="null">All projects</MudSelectItem>
+                @foreach (var project in _projects)
+                {
+                    <MudSelectItem T="int?" Value="project.Id">@project.Name</MudSelectItem>
+                }
+            </MudSelect>
+        }
         @* The list opens at the selected repository, which can scroll "All repositories" out of sight. *@
         <MudSelect T="int?" Label="Repository" Value="RepositoryId" ValueChanged="SelectRepository" ToStringFunc="GetRepositoryName"
                    Variant="Variant.Outlined" Margin="Margin.Dense" MaxHeight="600" Clearable="@(RepositoryId is not null)">
             <MudSelectItem T="int?" Value="null">All repositories</MudSelectItem>
-            @foreach (var repository in _repositories)
+            @foreach (var repository in SelectableRepositories)
             {
                 <MudSelectItem T="int?" Value="repository.Id">@repository.Name</MudSelectItem>
             }
@@ -25,24 +38,36 @@
 </div>
 
 @code {
+    private List<Project> _projects = [];
     private List<TrackedRepository> _repositories = [];
 
     [Parameter, EditorRequired]
     public required Period Selected { get; set; }
 
+    /// <summary>Whether to show the project and repository filters.</summary>
     [Parameter]
-    public bool ShowRepository { get; set; }
+    public bool ShowRepositories { get; set; }
+
+    [Parameter]
+    public int? ProjectId { get; set; }
 
     [Parameter]
     public int? RepositoryId { get; set; }
 
+    private List<TrackedRepository> SelectableRepositories =>
+        _projects.Find(p => p.Id == ProjectId)?.Repositories ?? _repositories;
+
     protected override async Task OnInitializedAsync()
     {
-        if (ShowRepository)
+        if (ShowRepositories)
         {
+            _projects = await Projects.ListAsync();
             _repositories = await Repositories.ListAsync();
         }
     }
+
+    private string GetProjectName(int? id) =>
+        id is null ? "All projects" : _projects.Find(p => p.Id == id)?.Name ?? "Unknown project";
 
     private string GetRepositoryName(int? id) =>
         id is null ? "All repositories" : _repositories.Find(r => r.Id == id)?.Name ?? "";
@@ -51,6 +76,17 @@
     {
         await PeriodStorage.SaveAsync(Period.Parse(key));
         Navigation.NavigateTo(Navigation.GetUriWithQueryParameter("period", key));
+    }
+
+    private void SelectProject(int? id)
+    {
+        var project = _projects.Find(p => p.Id == id);
+        var keepRepository = project is null || project.Repositories.Exists(r => r.Id == RepositoryId);
+        Navigation.NavigateTo(Navigation.GetUriWithQueryParameters(new Dictionary<string, object?>
+        {
+            ["project"] = id,
+            ["repository"] = keepRepository ? RepositoryId : null,
+        }));
     }
 
     private void SelectRepository(int? id) =>
