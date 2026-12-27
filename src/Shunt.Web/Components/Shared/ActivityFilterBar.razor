@@ -12,8 +12,9 @@
     </MudSelect>
     @if (ShowRepository)
     {
+        @* The list opens at the selected repository, which can scroll "All repositories" out of sight. *@
         <MudSelect T="int?" Label="Repository" Value="RepositoryId" ValueChanged="SelectRepository" ToStringFunc="GetRepositoryName"
-                   Variant="Variant.Outlined" Margin="Margin.Dense">
+                   Variant="Variant.Outlined" Margin="Margin.Dense" MaxHeight="600" Clearable="@(RepositoryId is not null)">
             <MudSelectItem T="int?" Value="null">All repositories</MudSelectItem>
             @foreach (var repository in _repositories)
             {
