@@ -1,0 +1,184 @@
+@page "/pull-requests"
+@inherits FilteredPageBase
+@implements IDisposable
+@inject CycleTimeService CycleTimes
+@inject ProviderAccountService Accounts
+@inject SyncService Sync
+
+<PageHeader Title="Pull requests" Subtitle="From first commit to merge, for repositories on Bitbucket Cloud" />
+
+@if (_report is not null)
+{
+    <ActivityFilterBar Selected="Period" ShowRepositories="true" ProjectId="ProjectFilter" RepositoryId="RepositoryFilter" />
+    <div class="balise-tiles mb-4">
+        @Tile("Merged", _report.Merged.ToString("N0"), "pull requests")
+        @Tile("Merged without review", _report.MergedWithoutReview.ToString("N0"), "pull requests")
+        @Tile("Median cycle time", Duration.Format(_report.Total?.Median), "half took less")
+        @Tile("75th percentile", Duration.Format(_report.Total?.Percentile75), "one in four took longer")
+    </div>
+    <div class="mb-4">
+        <TrendChart Title="@($"Median cycle time in days, {PerBucket}")" Labels="_labels" Series="_series" YAxisFormat="0.#" />
+    </div>
+
+    <MudPaper Outlined="true" Class="mb-4">
+        <MudText Typo="Typo.subtitle1" HtmlTag="h2" Class="px-4 pt-3">Where the time goes</MudText>
+        <MudText Typo="Typo.body2" Class="px-4 mud-text-secondary">
+            Each phase is summarised on its own, over the pull requests where it is known, so the phases do not add up
+            to the cycle time. A phase that is known for few pull requests may not be representative.
+        </MudText>
+        <MudSimpleTable Dense="true" Elevation="0" Class="balise-number">
+            <thead>
+                <tr>
+                    <th>Phase</th>
+                    <th style="text-align: right">Median</th>
+                    <th style="text-align: right">75th percentile</th>
+                    <th style="text-align: right">Known for</th>
+                </tr>
+            </thead>
+            <tbody>
+                @Phase("Coding", "First commit until ready for review, or the time as a draft when the first commit is unknown", _report.Coding)
+                @Phase("Waiting for review", "Until the first comment, approval or change request by someone else", _report.Waiting)
+                @Phase("Review", "Until the last approval", _report.Review)
+                @Phase("Merging", "Until the merge", _report.Merging)
+            </tbody>
+        </MudSimpleTable>
+    </MudPaper>
+
+    <MudTable Items="_report.PullRequests" Outlined="true" Elevation="0" Dense="true" Hover="true" Class="mb-4 balise-number"
+              RowsPerPage="25" Breakpoint="Breakpoint.Sm">
+        <ToolBarContent>
+            <MudText Typo="Typo.subtitle1" HtmlTag="h2">Merged pull requests</MudText>
+        </ToolBarContent>
+        <HeaderContent>
+            <MudTh>Pull request</MudTh>
+            <MudTh Class="balise-right"><MudTableSortLabel T="MergedPullRequest" SortBy="p => p.Time.Total">Cycle time</MudTableSortLabel></MudTh>
+            <MudTh Class="balise-right"><MudTableSortLabel T="MergedPullRequest" SortBy="p => p.Time.Coding ?? TimeSpan.MinValue">Coding</MudTableSortLabel></MudTh>
+            <MudTh Class="balise-right"><MudTableSortLabel T="MergedPullRequest" SortBy="p => p.Time.Waiting ?? TimeSpan.MinValue">Waiting</MudTableSortLabel></MudTh>
+            <MudTh Class="balise-right"><MudTableSortLabel T="MergedPullRequest" SortBy="p => p.Time.Review ?? TimeSpan.MinValue">Review</MudTableSortLabel></MudTh>
+            <MudTh Class="balise-right"><MudTableSortLabel T="MergedPullRequest" SortBy="p => p.Time.Merging ?? TimeSpan.MinValue">Merging</MudTableSortLabel></MudTh>
+            <MudTh Class="balise-right"><MudTableSortLabel T="MergedPullRequest" SortBy="p => p.MergedAt">Merged</MudTableSortLabel></MudTh>
+        </HeaderContent>
+        <RowTemplate>
+            <MudTd DataLabel="Pull request">
+                <MudLink Href="@context.Url" Target="_blank" rel="noopener noreferrer">@context.Title</MudLink>
+                <MudText Typo="Typo.caption" Class="d-block mud-text-secondary">
+                    @context.RepositoryName #@context.Number@(context.IsReviewed ? "" : " · not reviewed")
+                </MudText>
+            </MudTd>
+            <MudTd DataLabel="Cycle time" Class="balise-right balise-nowrap">@Duration.Format(context.Time.Total)</MudTd>
+            <MudTd DataLabel="Coding" Class="balise-right balise-nowrap">@Duration.Format(context.Time.Coding)</MudTd>
+            <MudTd DataLabel="Waiting" Class="balise-right balise-nowrap">@Duration.Format(context.Time.Waiting)</MudTd>
+            <MudTd DataLabel="Review" Class="balise-right balise-nowrap">@Duration.Format(context.Time.Review)</MudTd>
+            <MudTd DataLabel="Merging" Class="balise-right balise-nowrap">@Duration.Format(context.Time.Merging)</MudTd>
+            <MudTd DataLabel="Merged" Class="balise-right balise-nowrap">@context.MergedAt.ToString("d MMM yyyy")</MudTd>
+        </RowTemplate>
+        <NoRecordsContent>No pull requests were merged in this period, or they have not been imported yet.</NoRecordsContent>
+        <PagerContent>
+            @if (_report.PullRequests.Count > 25)
+            {
+                <MudTablePager PageSizeOptions="[25, 50, 100]" />
+            }
+        </PagerContent>
+    </MudTable>
+
+    @if (_accounts.Count > 0)
+    {
+        <MudExpansionPanels Outlined="true" Elevation="0">
+            <MudExpansionPanel Text="Bots">
+                <MudText Typo="Typo.body2" Class="mud-text-secondary mb-2">
+                    Pull requests and reviews by bots do not count. Apps are recognised automatically; mark other
+                    automated accounts here.
+                </MudText>
+                <MudSimpleTable Dense="true" Elevation="0">
+                    <tbody>
+                        @foreach (var account in _accounts)
+                        {
+                            <tr @key="account.Id">
+                                <td>
+                                    @account.Name
+                                    @if (account.Contributor is not null)
+                                    {
+                                        <MudText Typo="Typo.caption" Class="d-block mud-text-secondary">@account.Contributor.Email</MudText>
+                                    }
+                                </td>
+                                <td>@(account.IsBot ? "Bot" : "")</td>
+                                <td style="text-align: right">
+                                    <MudButton Size="Size.Small" aria-label="@($"{(account.IsBot ? "Unmark" : "Mark")} {account.Name} as bot")"
+                                               OnClick="@(() => SetBotAsync(account))">@(account.IsBot ? "Not a bot" : "Mark as bot")</MudButton>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </MudSimpleTable>
+            </MudExpansionPanel>
+        </MudExpansionPanels>
+    }
+}
+
+@code {
+    private static readonly TimeSpan RefreshInterval = TimeSpan.FromSeconds(5);
+
+    private CycleTimeReport? _report;
+    private List<ProviderAccount> _accounts = [];
+    private string[] _labels = [];
+    private List<ChartSeries<double>> _series = [];
+    private DateTime _loadedAt;
+
+    private string PerBucket => _report!.BucketSize switch
+    {
+        BucketSize.Day => "per day",
+        BucketSize.Week => "per week",
+        _ => "per month",
+    };
+
+    protected override void OnInitialized() => Sync.Changed += OnSyncChanged;
+
+    public void Dispose() => Sync.Changed -= OnSyncChanged;
+
+    protected override async Task LoadAsync(DateOnly? from, DateOnly to)
+    {
+        _loadedAt = DateTime.UtcNow;
+        _accounts = await Accounts.ListAsync();
+        _report = await CycleTimes.GetReportAsync(from, to, RepositoryFilter, ProjectFilter);
+        var format = _report.BucketSize == BucketSize.Month ? "MMM yyyy" : "d MMM";
+        _labels = _report.Trend.Select(b => b.Start.ToString(format)).ToArray();
+        _series =
+        [
+            new() { Name = "Median cycle time", Data = _report.Trend.Select(b => b.Median?.TotalDays ?? 0).ToArray() },
+        ];
+    }
+
+    private async Task SetBotAsync(ProviderAccount account)
+    {
+        await Accounts.SetBotAsync(account.Id, !account.IsBot);
+        await OnParametersSetAsync();
+    }
+
+    // Progress is reported for every pull request, which is more often than the figures need to be read again.
+    private void OnSyncChanged() => _ = InvokeAsync(async () =>
+    {
+        if (_report is not null && DateTime.UtcNow - _loadedAt >= RefreshInterval)
+        {
+            await OnParametersSetAsync();
+            StateHasChanged();
+        }
+    });
+
+    private static RenderFragment Tile(string label, string value, string detail) =>
+        @<MudPaper Outlined="true" Class="pa-4">
+            <MudText Typo="Typo.body2" Class="mud-text-secondary">@label</MudText>
+            <MudText Typo="Typo.h5"><strong>@value</strong></MudText>
+            <MudText Typo="Typo.caption" Class="mud-text-secondary">@detail</MudText>
+        </MudPaper>;
+
+    private RenderFragment Phase(string name, string description, DurationSummary? summary) =>
+        @<tr>
+            <td>
+                @name
+                <MudText Typo="Typo.caption" Class="d-block mud-text-secondary">@description</MudText>
+            </td>
+            <td style="text-align: right">@Duration.Format(summary?.Median)</td>
+            <td style="text-align: right">@Duration.Format(summary?.Percentile75)</td>
+            <td style="text-align: right">@($"{summary?.Count ?? 0:N0} of {_report!.Merged:N0}")</td>
+        </tr>;
+}

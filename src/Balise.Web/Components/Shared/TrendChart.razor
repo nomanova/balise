@@ -20,13 +20,18 @@
     [Parameter, EditorRequired]
     public required List<ChartSeries<double>> Series { get; set; }
 
+    /// <summary>The number format of the values, on the axis and in tooltips.</summary>
+    [Parameter]
+    public string YAxisFormat { get; set; } = "N0";
+
     private BarChartOptions CreateOptions() => new()
     {
         ChartPalette = IsDarkMode ? ["#338ced", "#e76624"] : ["#257de0", "#f47230"],
         BarWidthRatio = 0.6,
         ShowLegend = Series.Count > 1,
         MaxNumYAxisTicks = 6,
-        YAxisFormat = "N0",
+        YAxisFormat = YAxisFormat,
+        TooltipTitleFormat = "{{Y_AXIS_VALUE}}",
         XAxisLabelInterval = Math.Max(1, (int)Math.Ceiling(Labels.Length / (double)MaxLabels)),
     };
 }

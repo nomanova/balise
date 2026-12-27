@@ -8,8 +8,15 @@ using Microsoft.Extensions.Options;
 
 namespace Balise.Data.Sync;
 
-/// <param name="Total">The number of commits to analyse in this sync.</param>
-public sealed record SyncProgress(int Analysed, int Total);
+public enum SyncStep
+{
+    Commits,
+    PullRequests,
+}
+
+/// <param name="Analysed">The number of commits or pull requests processed so far.</param>
+/// <param name="Total">The number of commits to analyse in this sync. Not known for pull requests.</param>
+public sealed record SyncProgress(int Analysed, int Total, SyncStep Step = SyncStep.Commits);
 
 /// <summary>Brings the stored commits of a repository in line with its remote default branch.</summary>
 public sealed class RepositorySynchronizer(
@@ -79,6 +86,13 @@ public sealed class RepositorySynchronizer(
         await writer.WriteAsync(async context =>
         {
             await context.Repositories.Where(r => r.Id == repositoryId).ExecuteDeleteAsync(cancellationToken);
+
+            // Bots stay, so that they are still left out when another repository uses them later.
+            await context.ProviderAccounts
+                .Where(a => !a.IsBot
+                    && !context.PullRequests.Any(p => p.AuthorId == a.Id)
+                    && !context.PullRequestReviews.Any(r => r.ReviewerId == a.Id))
+                .ExecuteDeleteAsync(cancellationToken);
             await RemoveUnusedContributorsAsync(context, cancellationToken);
         }, cancellationToken);
         CloneDirectory.Delete(options.Value.GetClonePath(repositoryId));

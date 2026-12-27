@@ -1,6 +1,7 @@
 using Balise.Data.Contributors;
 using Balise.Data.Metrics;
 using Balise.Data.Projects;
+using Balise.Data.PullRequests;
 using Balise.Data.Repositories;
 using Balise.Data.Sync;
 using Microsoft.EntityFrameworkCore;
@@ -18,7 +19,10 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<ProjectService>();
         services.AddSingleton<ContributorService>();
         services.AddSingleton<RepositorySynchronizer>();
+        services.AddSingleton<PullRequestSynchronizer>();
+        services.AddSingleton<ProviderAccountService>();
         services.AddSingleton<ActivityService>();
+        services.AddSingleton<CycleTimeService>();
         return services;
     }
 }

@@ -5,6 +5,8 @@ See @README.md for the project structure, commands, configuration and how activi
 ## Design rules
 
 - **Git access:** only through `IGitClient`. Never call the `git` command; the host may not have it.
+- **Provider access:** only through `IPullRequestProvider`. Requests are limited per hour, so read no more than needed,
+  and save progress so that an import can stop at any point.
 - **Database:** SQLite now, Postgres and MSSQL later. Keep queries in provider-neutral LINQ, without raw SQL.
   Store timestamps as UTC `DateTime` and group by `Commit.AuthorDate`.
 - **Writes during a sync:** go through `DatabaseWriter.WriteAsync`, because SQLite allows one writer at a time.

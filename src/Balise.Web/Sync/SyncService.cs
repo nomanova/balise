@@ -3,7 +3,9 @@ using System.Threading.Channels;
 using Balise.Core;
 using Balise.Core.Entities;
 using Balise.Core.Git;
+using Balise.Core.Providers;
 using Balise.Data;
+using Balise.Data.PullRequests;
 using Balise.Data.Sync;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
@@ -18,6 +20,7 @@ namespace Balise.Web.Sync;
 public sealed class SyncService(
     IDbContextFactory<BaliseDbContext> contextFactory,
     RepositorySynchronizer synchronizer,
+    PullRequestSynchronizer pullRequestSynchronizer,
     IOptions<BaliseOptions> options,
     ILogger<SyncService> logger) : BackgroundService
 {
@@ -199,14 +202,12 @@ public sealed class SyncService(
         try
         {
             string? error = null;
+            string? pullRequestError = null;
             try
             {
                 logger.LogInformation("Syncing repository {RepositoryId}", repositoryId);
-                await synchronizer.SyncAsync(repositoryId, progress =>
-                {
-                    sync.Progress = progress;
-                    NotifyChanged();
-                }, sync.Cancellation.Token);
+                await synchronizer.SyncAsync(repositoryId, ReportProgress, sync.Cancellation.Token);
+                pullRequestError = await SyncPullRequestsAsync(repositoryId, ReportProgress, sync.Cancellation.Token);
                 logger.LogInformation("Synced repository {RepositoryId}", repositoryId);
             }
             catch (Exception) when (sync.Cancellation.IsCancellationRequested)
@@ -226,7 +227,7 @@ public sealed class SyncService(
                 error = "An unexpected error occurred. See the application log for details.";
             }
 
-            await SaveResultAsync(repositoryId, error);
+            await SaveResultAsync(repositoryId, error, pullRequestError);
         }
         catch (Exception exception)
         {
@@ -239,9 +240,40 @@ public sealed class SyncService(
             _signal.Writer.TryWrite(true);
             NotifyChanged();
         }
+
+        void ReportProgress(SyncProgress progress)
+        {
+            sync.Progress = progress;
+            NotifyChanged();
+        }
     }
 
-    private async Task SaveResultAsync(int repositoryId, string? error)
+    /// <summary>
+    /// Imports pull requests and returns why that failed, if it did. This does not fail the sync, because the
+    /// commits are up to date by then.
+    /// </summary>
+    private async Task<string?> SyncPullRequestsAsync(
+        int repositoryId, Action<SyncProgress> onProgress, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await pullRequestSynchronizer.SyncAsync(repositoryId, onProgress, cancellationToken);
+            return null;
+        }
+        catch (ProviderException exception)
+        {
+            logger.LogWarning(exception, "Importing pull requests of repository {RepositoryId} stopped", repositoryId);
+            return exception.Message;
+        }
+        catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
+        {
+            logger.LogError(exception, "Importing pull requests of repository {RepositoryId} failed", repositoryId);
+            return "An unexpected error occurred. See the application log for details.";
+        }
+    }
+
+    /// <param name="pullRequestError">Only stored when the sync succeeded: otherwise pull requests were not reached.</param>
+    private async Task SaveResultAsync(int repositoryId, string? error, string? pullRequestError)
     {
         await using var context = await contextFactory.CreateDbContextAsync();
         var repository = context.Repositories.Where(r => r.Id == repositoryId);
@@ -251,7 +283,8 @@ public sealed class SyncService(
             await repository.ExecuteUpdateAsync(s => s
                 .SetProperty(r => r.Status, SyncStatus.Succeeded)
                 .SetProperty(r => r.LastSyncSucceededAt, now)
-                .SetProperty(r => r.LastError, (string?)null));
+                .SetProperty(r => r.LastError, (string?)null)
+                .SetProperty(r => r.PullRequestError, pullRequestError));
         }
         else
         {

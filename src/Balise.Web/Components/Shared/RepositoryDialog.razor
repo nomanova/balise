@@ -20,6 +20,10 @@
             <MudTextField @bind-Value="_token" Label="@(HasToken ? "New access token (optional)" : "Access token (optional)")"
                           InputType="InputType.Password" Variant="Variant.Outlined" Disabled="_removeToken" autocomplete="new-password"
                           HelperText="@(HasToken ? "Leave empty to keep the stored token" : "Needed for private repositories. Read-only access is enough.")" />
+            <MudText Typo="Typo.caption" Class="mud-text-secondary">
+                On Bitbucket Cloud, use a token with the scopes read:repository:bitbucket and read:pullrequest:bitbucket.
+                With an API token, the username is x-token-auth.
+            </MudText>
             @if (HasToken)
             {
                 <MudCheckBox @bind-Value="_removeToken" Label="Remove the stored token" />

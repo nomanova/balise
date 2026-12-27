@@ -45,6 +45,10 @@
     text-align: right;
 }
 
+.mud-table-cell.balise-nowrap {
+    white-space: nowrap;
+}
+
 .balise-tiles {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));

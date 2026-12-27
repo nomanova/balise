@@ -12,6 +12,11 @@
     <MudText Typo="Typo.caption" Class="d-block mud-text-secondary">@Repository.LastError</MudText>
 }
 
+@if (Repository.PullRequestError is not null)
+{
+    <MudText Typo="Typo.caption" Class="d-block mud-text-secondary">Pull requests: @Repository.PullRequestError</MudText>
+}
+
 @code {
     [Parameter, EditorRequired]
     public required TrackedRepository Repository { get; set; }
@@ -23,6 +28,7 @@
             var text = Sync.GetProgress(Repository.Id) switch
             {
                 null => "Fetching from the server",
+                { Step: SyncStep.PullRequests } p => $"Importing pull requests: {p.Analysed:N0}",
                 { Total: 0 } => "Finishing",
                 var p => $"Analysing commits: {p.Analysed:N0} of {p.Total:N0}",
             };

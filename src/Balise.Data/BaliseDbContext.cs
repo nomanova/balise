@@ -14,6 +14,12 @@ public class BaliseDbContext(DbContextOptions<BaliseDbContext> options) : DbCont
 
     public DbSet<Commit> Commits => Set<Commit>();
 
+    public DbSet<PullRequest> PullRequests => Set<PullRequest>();
+
+    public DbSet<PullRequestReview> PullRequestReviews => Set<PullRequestReview>();
+
+    public DbSet<ProviderAccount> ProviderAccounts => Set<ProviderAccount>();
+
     protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
     {
         // SQLite returns dates without a kind, while Postgres only accepts UTC.
@@ -64,6 +70,28 @@ public class BaliseDbContext(DbContextOptions<BaliseDbContext> options) : DbCont
             entity.HasOne(c => c.Repository).WithMany().OnDelete(DeleteBehavior.Cascade);
             entity.HasOne(c => c.Contributor).WithMany().OnDelete(DeleteBehavior.Restrict);
         });
+
+        modelBuilder.Entity<ProviderAccount>(entity =>
+        {
+            entity.Property(a => a.ExternalId).HasMaxLength(100);
+            entity.Property(a => a.Name).HasMaxLength(200);
+            entity.HasIndex(a => new { a.Provider, a.ExternalId }).IsUnique();
+            entity.HasOne(a => a.Contributor).WithMany().OnDelete(DeleteBehavior.SetNull);
+        });
+
+        modelBuilder.Entity<PullRequest>(entity =>
+        {
+            entity.Property(p => p.Title).HasMaxLength(500);
+            entity.Property(p => p.Url).HasMaxLength(600);
+            entity.HasIndex(p => new { p.RepositoryId, p.Number }).IsUnique();
+            entity.HasIndex(p => p.MergedAt);
+            entity.HasOne(p => p.Repository).WithMany().OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne(p => p.Author).WithMany().OnDelete(DeleteBehavior.Restrict);
+            entity.HasMany(p => p.Reviews).WithOne().HasForeignKey(r => r.PullRequestId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<PullRequestReview>(entity =>
+            entity.HasOne(r => r.Reviewer).WithMany().OnDelete(DeleteBehavior.Restrict));
     }
 
     private sealed class UtcDateTimeConverter() : ValueConverter<DateTime, DateTime>(

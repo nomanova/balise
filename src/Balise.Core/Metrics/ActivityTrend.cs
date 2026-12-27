@@ -21,16 +21,21 @@ public static class ActivityTrend
         IEnumerable<ActivityRow> rows, DateOnly from, DateOnly to, BucketSize size)
     {
         var byBucket = rows.ToLookup(r => StartOf(r.Date, size));
-        var buckets = new List<ActivityBucket>();
-        for (var start = StartOf(from, size); start <= to; start = Next(start, size))
-        {
-            buckets.Add(new ActivityBucket(start, ActivityTotals.From(byBucket[start].ToList())));
-        }
-
-        return buckets;
+        return ListStarts(from, to, size)
+            .Select(start => new ActivityBucket(start, ActivityTotals.From(byBucket[start].ToList())))
+            .ToList();
     }
 
-    private static DateOnly StartOf(DateOnly date, BucketSize size) => size switch
+    /// <summary>Lists the first dates of the consecutive buckets that cover a period.</summary>
+    public static IEnumerable<DateOnly> ListStarts(DateOnly from, DateOnly to, BucketSize size)
+    {
+        for (var start = StartOf(from, size); start <= to; start = Next(start, size))
+        {
+            yield return start;
+        }
+    }
+
+    public static DateOnly StartOf(DateOnly date, BucketSize size) => size switch
     {
         BucketSize.Day => date,
         BucketSize.Week => date.AddDays(-(((int)date.DayOfWeek + 6) % 7)),

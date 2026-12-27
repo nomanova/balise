@@ -13,6 +13,9 @@ public sealed class BaliseOptions
     /// <summary>Time between automatic syncs of a repository. Zero turns automatic syncs off.</summary>
     public TimeSpan SyncInterval { get; set; } = TimeSpan.FromHours(1);
 
+    /// <summary>How far back pull requests are imported, by the date of their last update.</summary>
+    public TimeSpan PullRequestHistory { get; set; } = TimeSpan.FromDays(365);
+
     /// <summary>Glob patterns for files that do not count towards lines added and removed.</summary>
     public List<string> ExcludedFilePatterns { get; set; } = [];
 

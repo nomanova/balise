@@ -1,7 +1,8 @@
 # Balise
 
 Balise analyses git repositories and shows engineering activity over time: commits, lines added and removed,
-active contributors and active days, per repository and per contributor.
+active contributors and active days, per repository and per contributor. For repositories on Bitbucket Cloud, it also
+shows the cycle time of pull requests.
 
 ## Running
 
@@ -13,6 +14,10 @@ dotnet run --project src/Balise.Web
 
 Open the address shown in the console, go to **Repositories** and add an HTTPS clone URL. Private repositories
 also need an access token; read-only access is enough.
+
+On Bitbucket Cloud, create an API token with the scopes `read:repository:bitbucket` and `read:pullrequest:bitbucket`,
+and enter `x-token-auth` as the username. Without the second scope, commits are still imported but pull requests are
+not.
 
 > [!WARNING]
 > Balise has no authentication yet. Anyone who can reach it can see all data and change repositories, so only run
@@ -28,6 +33,7 @@ variables, such as `Balise__DataDirectory`.
 | `DataDirectory` | `data` | Holds the database, clones and encryption keys. Relative to the web project. |
 | `MaxConcurrentSyncs` | `2` | Number of repositories synced at the same time |
 | `SyncInterval` | `01:00:00` | Time between automatic syncs. `00:00:00` turns them off. |
+| `PullRequestHistory` | `365.00:00:00` | How far back pull requests are imported, in days. A longer period is applied at the next sync. |
 | `ExcludedFilePatterns` | Lock and generated files | Files that do not count towards lines. A change is applied to all commits at the next sync. |
 
 Access tokens are stored encrypted. The keys are in `keys` inside the data directory, separate from the database,
@@ -57,12 +63,37 @@ Run a single instance of Balise per data directory.
 - A squash merge counts as one commit by the author of the squash commit.
 - Renames are detected slightly differently than by the `git` command, so line counts can deviate a little.
 
+## How cycle time is measured
+
+The **Pull requests** page covers pull requests on Bitbucket Cloud that were merged in the selected period, by UTC date.
+
+| Phase | From | Until |
+|---|---|---|
+| Coding | First commit | Pull request created, or marked as ready if it was a draft |
+| Waiting for review | Ready for review | First comment, approval or change request by someone else |
+| Review | First review | Last approval before the merge |
+| Merging | Last approval | Merge |
+
+- The cycle time runs from the first commit to the merge. When the first commit is not known, it starts at the creation
+  of the pull request. This happens when a merge replaced the original commits, such as with a squash, before Balise
+  saw the pull request open. Coding is then the time it was a draft, which is a minimum, or left out if it never was a
+  draft.
+- Bitbucket gives the date on which a commit was last rewritten. Balise uses the original date for commits that are on
+  the default branch. For others, a rebase makes the coding time shorter.
+- A phase that cannot be determined is left out. Without an approval, for example, there is no review or merging time.
+- Pull requests and reviews by bots and by excluded contributors do not count, and reviews by the author do not either.
+  Apps are recognised as bots. Mark other automated accounts at the bottom of the **Pull requests** page.
+- Accounts are matched to contributors through the commits in their pull requests. An excluded contributor whose
+  account was not matched still counts; mark the account as a bot instead.
+- Bitbucket limits the number of requests per hour. When the limit is reached, the import continues at the next sync, so
+  the first import of a large repository can take several hours. It starts with the oldest pull requests.
+
 ## Development
 
 | Project | Contents |
 |---|---|
-| `src/Balise.Core` | Entities, git access and metric definitions |
-| `src/Balise.Data` | Database, commit import and metric queries |
+| `src/Balise.Core` | Entities, git and provider access, and metric definitions |
+| `src/Balise.Data` | Database, commit and pull request import, and metric queries |
 | `src/Balise.Web` | Blazor user interface and background sync |
 | `tests/Balise.Tests` | Tests |
 

@@ -1,5 +1,7 @@
 using Balise.Core.Entities;
 using Balise.Core.Git;
+using Balise.Core.Providers;
+using Balise.Data.PullRequests;
 using Balise.Data.Sync;
 using Balise.Tests.Support;
 using Balise.Web.Sync;
@@ -15,6 +17,7 @@ public sealed class SyncServiceTests : IAsyncLifetime
 
     private readonly TemporaryDirectory _directory = new();
     private readonly FakeGitClient _git = new();
+    private readonly FakePullRequestProvider _provider = new();
     private readonly TestDatabase _database;
     private readonly SyncService _service;
 
@@ -149,6 +152,25 @@ public sealed class SyncServiceTests : IAsyncLifetime
         Assert.False(await context.Repositories.AnyAsync());
     }
 
+    [Fact]
+    public async Task Failure_to_import_pull_requests_does_not_fail_the_sync()
+    {
+        _provider.OnList = () => throw new ProviderException("No access.");
+        var id = await _database.AddRepositoryAsync(FakePullRequestProvider.RepositoryUrl);
+        await _service.StartAsync(default);
+
+        await _service.RequestAsync(id);
+        await WaitForStatusAsync(id, SyncStatus.Succeeded);
+        var repository = await _database.GetRepositoryAsync(id);
+        Assert.Equal("No access.", repository.PullRequestError);
+        Assert.Null(repository.LastError);
+
+        _provider.OnList = () => { };
+        await _service.RequestAsync(id);
+        await WaitForStatusAsync(id, SyncStatus.Succeeded);
+        Assert.Null((await _database.GetRepositoryAsync(id)).PullRequestError);
+    }
+
     public Task InitializeAsync() => Task.CompletedTask;
 
     public async Task DisposeAsync()
@@ -181,6 +203,8 @@ public sealed class SyncServiceTests : IAsyncLifetime
         var options = Options.Create(_database.BaliseOptions);
         var synchronizer = new RepositorySynchronizer(
             _database, _database.Writer, _git, _database.TokenProtector, options);
-        return new SyncService(_database, synchronizer, options, NullLogger<SyncService>.Instance);
+        var pullRequestSynchronizer = new PullRequestSynchronizer(
+            _database, _database.Writer, [_provider], _database.TokenProtector, options);
+        return new SyncService(_database, synchronizer, pullRequestSynchronizer, options, NullLogger<SyncService>.Instance);
     }
 }

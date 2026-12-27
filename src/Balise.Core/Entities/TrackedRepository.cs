@@ -35,4 +35,15 @@ public class TrackedRepository
     /// all commits are analysed again.
     /// </summary>
     public string? AnalysisFingerprint { get; set; }
+
+    /// <summary>
+    /// The oldest update time from which pull requests are imported, or null when none were imported yet.
+    /// </summary>
+    public DateTime? PullRequestsSyncedFrom { get; set; }
+
+    /// <summary>All pull requests updated before this time are stored. The next import continues here.</summary>
+    public DateTime? PullRequestsSyncedUntil { get; set; }
+
+    /// <summary>Why the last import of pull requests stopped early, or null when it completed.</summary>
+    public string? PullRequestError { get; set; }
 }
