@@ -1,4 +1,5 @@
 @inject NavigationManager Navigation
+@inject PeriodStorage PeriodStorage
 @inject RepositoryService Repositories
 
 <div class="shunt-filters">
@@ -45,8 +46,11 @@
     private string GetRepositoryName(int? id) =>
         id is null ? "All repositories" : _repositories.Find(r => r.Id == id)?.Name ?? "";
 
-    private void SelectPeriod(string? key) =>
+    private async Task SelectPeriod(string? key)
+    {
+        await PeriodStorage.SaveAsync(Period.Parse(key));
         Navigation.NavigateTo(Navigation.GetUriWithQueryParameter("period", key));
+    }
 
     private void SelectRepository(int? id) =>
         Navigation.NavigateTo(Navigation.GetUriWithQueryParameter("repository", id));

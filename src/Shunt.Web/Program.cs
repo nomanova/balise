@@ -5,6 +5,7 @@ using Shunt.Core;
 using Shunt.Core.Git;
 using Shunt.Data;
 using Shunt.Web.Components;
+using Shunt.Web.Components.Shared;
 using Shunt.Web.Security;
 using Shunt.Web.Sync;
 
@@ -29,6 +30,7 @@ builder.Services.AddShuntData(shuntOptions.DatabasePath);
 builder.Services.AddSingleton<SyncService>();
 builder.Services.AddHostedService(services => services.GetRequiredService<SyncService>());
 
+builder.Services.AddScoped<PeriodStorage>();
 builder.Services.AddMudServices();
 builder.Services.AddRazorComponents()
     .AddInteractiveServerComponents();

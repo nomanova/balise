@@ -1,7 +1,9 @@
 namespace Shunt.Web.Components.Shared;
 
-/// <summary>A selectable period, ending today. Twelve months are whole
-/// calendar months, the current one included, so that a monthly chart has no partial first month. The key is used in the page's query string.</summary>
+/// <summary>
+/// A selectable period, ending today. Twelve months are whole calendar months, the current one included, so that
+/// a monthly chart has no partial first month. The key is used in the query string and in local storage.
+/// </summary>
 public sealed record Period(string Key, string Label, Func<DateOnly, DateOnly>? GetStart)
 {
     public static readonly IReadOnlyList<Period> All =
@@ -14,7 +16,9 @@ public sealed record Period(string Key, string Label, Func<DateOnly, DateOnly>? 
 
     public static Period Default => All[1];
 
-    public static Period Parse(string? key) => All.FirstOrDefault(p => p.Key == key) ?? Default;
+    public static Period? Find(string? key) => All.FirstOrDefault(p => p.Key == key);
+
+    public static Period Parse(string? key) => Find(key) ?? Default;
 
     /// <summary>The first and last date of the period. There is no first date for all history.</summary>
     public (DateOnly? From, DateOnly To) GetDates(DateOnly today) => (GetStart?.Invoke(today), today);

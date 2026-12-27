@@ -4,11 +4,17 @@ using Shunt.Data.Metrics;
 
 namespace Shunt.Web.Components.Shared;
 
-/// <summary>Loads the activity report for the period and repository in the page's query string.</summary>
+/// <summary>
+/// Loads the activity report for the period and repository in the page's query string. Without a period there,
+/// the one remembered in the browser is used.
+/// </summary>
 public abstract class ActivityPageBase : ComponentBase
 {
     [Inject]
     protected ActivityService Activity { get; set; } = null!;
+
+    [Inject]
+    protected PeriodStorage PeriodStorage { get; set; } = null!;
 
     [SupplyParameterFromQuery(Name = "period")]
     public string? PeriodKey { get; set; }
@@ -18,7 +24,7 @@ public abstract class ActivityPageBase : ComponentBase
 
     protected ActivityReport? Report { get; private set; }
 
-    protected Period Period => Period.Parse(PeriodKey);
+    protected Period Period { get; private set; } = Period.Default;
 
     /// <summary>Appended to links between pages, to keep the selected period.</summary>
     protected string PeriodQuery => $"?period={Period.Key}";
@@ -29,6 +35,7 @@ public abstract class ActivityPageBase : ComponentBase
 
     protected override async Task OnParametersSetAsync()
     {
+        Period = Period.Find(PeriodKey) ?? await PeriodStorage.LoadAsync() ?? Period.Default;
         var (from, to) = Period.GetDates(DateOnly.FromDateTime(DateTime.Today));
         Report = await Activity.GetReportAsync(new ActivityFilter(from, to, RepositoryId, ContributorId));
     }
