@@ -91,6 +91,43 @@ public sealed class ContributorServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task Excluding_any_identity_excludes_the_person()
+    {
+        await _service.LinkAsync(_home, _work);
+
+        await _service.SetExcludedAsync(_home, true);
+        await AssertExcludedAsync(_work);
+
+        await _service.SetExcludedAsync(_home, false);
+        await AssertExcludedAsync();
+    }
+
+    [Fact]
+    public async Task Exclusion_moves_to_a_new_primary_identity()
+    {
+        await _service.LinkAsync(_home, _work);
+        await _service.SetExcludedAsync(_work, true);
+
+        await _service.MakePrimaryAsync(_home);
+        await AssertExcludedAsync(_home);
+
+        await _service.UnlinkAsync(_work);
+        await AssertExcludedAsync(_home);
+    }
+
+    [Fact]
+    public async Task Linked_identity_follows_its_primary_and_forgets_its_own_exclusion()
+    {
+        await _service.SetExcludedAsync(_home, true);
+
+        await _service.LinkAsync(_home, _work);
+        await AssertExcludedAsync();
+
+        await _service.UnlinkAsync(_home);
+        await AssertExcludedAsync();
+    }
+
+    [Fact]
     public async Task Finds_nothing_for_an_unknown_contributor() => Assert.Null(await _service.FindAsync(999));
 
     public void Dispose() => _directory.Dispose();
@@ -105,7 +142,10 @@ public sealed class ContributorServiceTests : IDisposable
     }
 
     private Task AssertRejectedAsync(int id, int primaryId) =>
-        Assert.ThrowsAsync<InvalidContributorLinkException>(() => _service.LinkAsync(id, primaryId));
+        Assert.ThrowsAsync<InvalidContributorChangeException>(() => _service.LinkAsync(id, primaryId));
+
+    private async Task AssertExcludedAsync(params int[] ids) =>
+        Assert.Equal(ids, (await _service.ListExcludedAsync()).Select(c => c.Id));
 
     /// <summary>Checks that each identity leads to the same primary and linked identities.</summary>
     private async Task AssertPrimaryAsync(int primaryId, params int[] linkedIds)

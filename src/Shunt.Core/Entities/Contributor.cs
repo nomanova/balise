@@ -15,4 +15,10 @@ public class Contributor
     /// identity never has other identities linked to it.
     /// </summary>
     public int? PrimaryContributorId { get; set; }
+
+    /// <summary>
+    /// Whether this contributor's commits are left out of all statistics. Only has meaning on a primary identity,
+    /// where it also applies to the identities linked to it.
+    /// </summary>
+    public bool IsExcluded { get; set; }
 }

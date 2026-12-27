@@ -167,7 +167,8 @@ public sealed class RepositorySynchronizer(
 
     /// <summary>
     /// Removes contributors without commits. Linked identities stay as long as one of them has commits, so that
-    /// a link survives when the commits of one identity disappear.
+    /// a link survives when the commits of one identity disappear. Excluded contributors and their linked identities
+    /// always stay, so that they are still excluded when their commits come back.
     /// </summary>
     private static async Task RemoveUnusedContributorsAsync(ShuntDbContext context, CancellationToken cancellationToken)
     {
@@ -177,12 +178,14 @@ public sealed class RepositorySynchronizer(
         // Linked identities refer to their primary, so they have to go first.
         await unused
             .Where(contributor => contributor.PrimaryContributorId != null
+                && !context.Contributors.Any(p => p.Id == contributor.PrimaryContributorId && p.IsExcluded)
                 && !context.Commits.Any(c => c.ContributorId == contributor.PrimaryContributorId)
                 && !context.Contributors.Any(other => other.PrimaryContributorId == contributor.PrimaryContributorId
                     && context.Commits.Any(c => c.ContributorId == other.Id)))
             .ExecuteDeleteAsync(cancellationToken);
         await unused
             .Where(contributor => contributor.PrimaryContributorId == null
+                && !contributor.IsExcluded
                 && !context.Contributors.Any(other => other.PrimaryContributorId == contributor.Id))
             .ExecuteDeleteAsync(cancellationToken);
     }

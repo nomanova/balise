@@ -9,11 +9,23 @@
 {
     <PageHeader Title="@_identities.Primary.Name" Subtitle="@_identities.Primary.Email">
         <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Link" OnClick="LinkAsync">Link identity</MudButton>
+        <MudButton Variant="Variant.Outlined" OnClick="ToggleExcludedAsync">
+            @(_identities.Primary.IsExcluded ? "Include in statistics" : "Exclude from statistics")
+        </MudButton>
     </PageHeader>
-    <ActivityFilterBar Selected="Period" ShowRepository="true" RepositoryId="RepositoryFilter" />
-    <ActivityTotalsTiles Totals="Report.Totals" ShowContributors="false" />
-    <ActivityTrendCharts Report="Report" ShowContributors="false" />
-    <BreakdownTable Title="Repositories" Items="Report.Repositories" LinkPrefix="repositories" LinkQuery="@PeriodQuery" />
+    @if (_identities.Primary.IsExcluded)
+    {
+        <MudAlert Severity="Severity.Info" Class="mb-4">
+            This contributor is excluded. Their commits do not count in any statistics, including those of linked identities.
+        </MudAlert>
+    }
+    else
+    {
+        <ActivityFilterBar Selected="Period" ShowRepository="true" RepositoryId="RepositoryFilter" />
+        <ActivityTotalsTiles Totals="Report.Totals" ShowContributors="false" />
+        <ActivityTrendCharts Report="Report" ShowContributors="false" />
+        <BreakdownTable Title="Repositories" Items="Report.Repositories" LinkPrefix="repositories" LinkQuery="@PeriodQuery" />
+    }
     @if (_identities.Linked.Count > 0)
     {
         <MudPaper Outlined="true">
@@ -90,6 +102,20 @@ else if (_loaded)
         await OnParametersSetAsync();
     }
 
+    private async Task ToggleExcludedAsync()
+    {
+        try
+        {
+            await Contributors.SetExcludedAsync(Id, !_identities!.Primary.IsExcluded);
+        }
+        catch (InvalidContributorChangeException exception)
+        {
+            Snackbar.Add(exception.Message, Severity.Error);
+        }
+
+        await OnParametersSetAsync();
+    }
+
     private async Task MakePrimaryAsync(Contributor identity)
     {
         try
@@ -97,7 +123,7 @@ else if (_loaded)
             await Contributors.MakePrimaryAsync(identity.Id);
             Snackbar.Add($"{identity.Email} is now the primary identity.", Severity.Success);
         }
-        catch (InvalidContributorLinkException exception)
+        catch (InvalidContributorChangeException exception)
         {
             Snackbar.Add(exception.Message, Severity.Error);
         }

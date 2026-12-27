@@ -68,7 +68,7 @@
             await Contributors.LinkAsync(_selected.Id, Primary.Id);
             Dialog.Close();
         }
-        catch (InvalidContributorLinkException exception)
+        catch (InvalidContributorChangeException exception)
         {
             _error = exception.Message;
         }

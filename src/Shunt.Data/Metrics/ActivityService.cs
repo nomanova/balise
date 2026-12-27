@@ -14,7 +14,11 @@ public sealed class ActivityService(IDbContextFactory<ShuntDbContext> contextFac
         ActivityFilter filter, CancellationToken cancellationToken = default)
     {
         await using var context = await contextFactory.CreateDbContextAsync(cancellationToken);
-        var commits = context.Commits.Where(c => !c.IsMerge && c.AuthorDate <= filter.To);
+        var excludedIds = context.Contributors
+            .Where(c => context.Contributors.Any(p => p.Id == (c.PrimaryContributorId ?? c.Id) && p.IsExcluded))
+            .Select(c => c.Id);
+        var commits = context.Commits
+            .Where(c => !c.IsMerge && c.AuthorDate <= filter.To && !excludedIds.Contains(c.ContributorId));
         if (filter.From is { } firstDate)
         {
             commits = commits.Where(c => c.AuthorDate >= firstDate);

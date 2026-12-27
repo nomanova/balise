@@ -11,6 +11,7 @@ See @README.md for the project structure, commands, configuration and how activi
   This includes other writes to contributors and commits, which can coincide with a sync.
 - **Linked identities:** a commit keeps the contributor it was made with. Resolve `PrimaryContributorId` when
   reading, and only change links through `ContributorService`, which keeps them one level deep.
+- **Excluded contributors:** `IsExcluded` only has meaning on the primary identity. Linked identities follow it.
 - **Syncs:** always start through `SyncService.RequestAsync`, never by calling the synchronizer directly.
 - **Analysis changes:** increase `AnalysisVersion` in `RepositorySynchronizer` when commits are analysed differently.
   Otherwise, stored commits keep their old figures.

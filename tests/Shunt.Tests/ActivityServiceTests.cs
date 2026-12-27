@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Shunt.Core.Entities;
+using Shunt.Data.Contributors;
 using Shunt.Data.Metrics;
 using Shunt.Tests.Support;
 
@@ -93,6 +94,39 @@ public sealed class ActivityServiceTests : IDisposable
         var contributor = Assert.Single(all.Contributors);
         Assert.Equal((AdaId, "Ada", "ada@example.com"), (contributor.Id, contributor.Name, contributor.Detail));
         Assert.Equal(all.Totals, contributor.Totals);
+    }
+
+    [Fact]
+    public async Task Excluded_contributors_do_not_count_until_included_again()
+    {
+        var contributors = new ContributorService(_database, _database.Writer);
+        var filter = new ActivityFilter(Today.AddDays(-29), Today);
+
+        await contributors.SetExcludedAsync(AdaId, true);
+
+        var report = await _service.GetReportAsync(filter);
+        Assert.Equal(new(2, 107, 50, 1, 2), report.Totals);
+        Assert.Equal(2, report.Trend.Sum(b => b.Totals.Commits));
+        Assert.Equal(["Bob"], report.Contributors.Select(c => c.Name));
+        Assert.Equal([WebId], report.Repositories.Select(r => r.Id));
+
+        await contributors.SetExcludedAsync(AdaId, false);
+
+        Assert.Equal(5, (await _service.GetReportAsync(filter)).Totals.Commits);
+    }
+
+    [Fact]
+    public async Task Excluding_covers_linked_identities_until_they_are_unlinked()
+    {
+        var contributors = new ContributorService(_database, _database.Writer);
+        var filter = new ActivityFilter(Today.AddDays(-29), Today);
+        await contributors.SetExcludedAsync(AdaId, true);
+
+        await contributors.LinkAsync(BobId, AdaId);
+        Assert.Equal(0, (await _service.GetReportAsync(filter)).Totals.Commits);
+
+        await contributors.UnlinkAsync(BobId);
+        Assert.Equal(["Bob"], (await _service.GetReportAsync(filter)).Contributors.Select(c => c.Name));
     }
 
     [Fact]

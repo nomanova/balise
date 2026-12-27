@@ -3,15 +3,15 @@ using Shunt.Core.Entities;
 
 namespace Shunt.Data.Contributors;
 
-/// <summary>The identities cannot be linked or unlinked; the message can be shown to the user.</summary>
-public class InvalidContributorLinkException(string message) : Exception(message);
+/// <summary>The contributor cannot be changed this way; the message can be shown to the user.</summary>
+public class InvalidContributorChangeException(string message) : Exception(message);
 
 /// <param name="Linked">The other identities of the same person.</param>
 public sealed record ContributorIdentities(Contributor Primary, IReadOnlyList<Contributor> Linked);
 
 /// <summary>
-/// Links the identities of one person to a primary identity. Commits keep the identity they were made with, so
-/// every link can be undone.
+/// Links the identities of one person to a primary identity, and excludes people from the statistics. Commits keep
+/// the identity they were made with, so both can be undone.
 /// </summary>
 public sealed class ContributorService(IDbContextFactory<ShuntDbContext> contextFactory, DatabaseWriter writer)
 {
@@ -44,13 +44,37 @@ public sealed class ContributorService(IDbContextFactory<ShuntDbContext> context
             .ToList();
     }
 
-    /// <summary>Links a contributor, along with any identities already linked to it, to a primary contributor.</summary>
+    /// <summary>Lists the primary contributors that are excluded from the statistics.</summary>
+    public async Task<List<Contributor>> ListExcludedAsync(CancellationToken cancellationToken = default)
+    {
+        await using var context = await contextFactory.CreateDbContextAsync(cancellationToken);
+        return await context.Contributors.AsNoTracking()
+            .Where(c => c.PrimaryContributorId == null && c.IsExcluded)
+            .OrderBy(c => c.Name)
+            .ThenBy(c => c.Email)
+            .ToListAsync(cancellationToken);
+    }
+
+    /// <summary>Leaves the commits of all of a person's identities out of the statistics, or counts them again.</summary>
+    /// <param name="id">Any of the person's identities.</param>
+    public Task SetExcludedAsync(int id, bool isExcluded, CancellationToken cancellationToken = default) =>
+        writer.WriteAsync(async context =>
+        {
+            var contributor = await GetAsync(context, id, cancellationToken);
+            await UpdateExcludedAsync(
+                context, contributor.PrimaryContributorId ?? contributor.Id, isExcluded, cancellationToken);
+        }, cancellationToken);
+
+    /// <summary>
+    /// Links a contributor, along with any identities already linked to it, to a primary contributor.
+    /// Whether they are excluded from then on depends on that primary contributor.
+    /// </summary>
     public Task LinkAsync(int id, int primaryId, CancellationToken cancellationToken = default) =>
         writer.WriteAsync(async context =>
         {
             if (id == primaryId)
             {
-                throw new InvalidContributorLinkException("A contributor cannot be linked to itself.");
+                throw new InvalidContributorChangeException("A contributor cannot be linked to itself.");
             }
 
             var contributor = await GetAsync(context, id, cancellationToken);
@@ -58,7 +82,7 @@ public sealed class ContributorService(IDbContextFactory<ShuntDbContext> context
             if (contributor.PrimaryContributorId is not null || primary.PrimaryContributorId is not null)
             {
                 var linked = contributor.PrimaryContributorId is not null ? contributor : primary;
-                throw new InvalidContributorLinkException($"{linked.Email} is already linked to another contributor.");
+                throw new InvalidContributorChangeException($"{linked.Email} is already linked to another contributor.");
             }
 
             await MoveAsync(context, id, primaryId, cancellationToken);
@@ -71,12 +95,14 @@ public sealed class ContributorService(IDbContextFactory<ShuntDbContext> context
             var contributor = await GetAsync(context, id, cancellationToken);
             if (contributor.PrimaryContributorId is { } currentId)
             {
+                var current = await GetAsync(context, currentId, cancellationToken);
                 await SeparateAsync(context, id, cancellationToken);
                 await MoveAsync(context, currentId, id, cancellationToken);
+                await UpdateExcludedAsync(context, id, current.IsExcluded, cancellationToken);
             }
         }, cancellationToken);
 
-    /// <summary>Makes a linked identity a separate contributor again.</summary>
+    /// <summary>Makes a linked identity a separate contributor again, which is not excluded.</summary>
     public Task UnlinkAsync(int id, CancellationToken cancellationToken = default) =>
         writer.WriteAsync(context => SeparateAsync(context, id, cancellationToken), cancellationToken);
 
@@ -84,14 +110,24 @@ public sealed class ContributorService(IDbContextFactory<ShuntDbContext> context
     private static Task MoveAsync(ShuntDbContext context, int fromId, int toId, CancellationToken cancellationToken) =>
         context.Contributors
             .Where(c => c.Id == fromId || c.PrimaryContributorId == fromId)
-            .ExecuteUpdateAsync(s => s.SetProperty(c => c.PrimaryContributorId, (int?)toId), cancellationToken);
+            .ExecuteUpdateAsync(s => s
+                .SetProperty(c => c.PrimaryContributorId, (int?)toId)
+                .SetProperty(c => c.IsExcluded, false), cancellationToken);
 
     private static Task SeparateAsync(ShuntDbContext context, int id, CancellationToken cancellationToken) =>
         context.Contributors
             .Where(c => c.Id == id)
-            .ExecuteUpdateAsync(s => s.SetProperty(c => c.PrimaryContributorId, (int?)null), cancellationToken);
+            .ExecuteUpdateAsync(s => s
+                .SetProperty(c => c.PrimaryContributorId, (int?)null)
+                .SetProperty(c => c.IsExcluded, false), cancellationToken);
+
+    private static Task UpdateExcludedAsync(
+        ShuntDbContext context, int primaryId, bool isExcluded, CancellationToken cancellationToken) =>
+        context.Contributors
+            .Where(c => c.Id == primaryId)
+            .ExecuteUpdateAsync(s => s.SetProperty(c => c.IsExcluded, isExcluded), cancellationToken);
 
     private static async Task<Contributor> GetAsync(ShuntDbContext context, int id, CancellationToken cancellationToken) =>
         await context.Contributors.AsNoTracking().FirstOrDefaultAsync(c => c.Id == id, cancellationToken)
-        ?? throw new InvalidContributorLinkException("This contributor no longer exists.");
+        ?? throw new InvalidContributorChangeException("This contributor no longer exists.");
 }

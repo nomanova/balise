@@ -203,6 +203,24 @@ public sealed class RepositorySynchronizerTests : IDisposable
     }
 
     [Fact]
+    public async Task Exclusion_and_links_survive_removing_and_adding_a_repository_again()
+    {
+        _remote.Commit("a.txt", "1\n");
+        _remote.Commit("a.txt", "2\n", "Ada", "ada@home.example");
+        var id = await _database.AddRepositoryAsync(_remote.Path);
+        await SyncAsync(id);
+        await LinkAsync("ada@home.example", "ada@example.com");
+        var contributors = new ContributorService(_database, _database.Writer);
+        await contributors.SetExcludedAsync((await _database.GetCommitsAsync(id))[0].ContributorId, true);
+
+        await _synchronizer.DeleteAsync(id, default);
+        await SyncAsync(await _database.AddRepositoryAsync(_remote.Path));
+
+        await AssertLinkedAsync("ada@home.example", "ada@example.com");
+        Assert.Equal(["ada@example.com"], (await contributors.ListExcludedAsync()).Select(c => c.Email));
+    }
+
+    [Fact]
     public async Task Passes_the_decrypted_token_to_git()
     {
         GitRemote? received = null;

@@ -1,5 +1,7 @@
 @page "/contributors"
 @inherits ActivityPageBase
+@inject ContributorService ContributorService
+@inject ISnackbar Snackbar
 
 <PageHeader Title="Contributors" />
 
@@ -8,4 +10,52 @@
     <ActivityFilterBar Selected="Period" ShowRepository="true" RepositoryId="RepositoryFilter" />
     <BreakdownTable Title="@($"{Report.Contributors.Count:N0} active contributors")" Items="Report.Contributors"
                     LinkPrefix="contributors" LinkQuery="@PeriodQuery" />
+}
+
+@if (_excluded.Count > 0)
+{
+    <MudText Typo="Typo.subtitle1" HtmlTag="h2">Excluded from statistics</MudText>
+    <MudText Typo="Typo.body2" Class="mud-text-secondary mb-2">
+        Commits by these contributors do not count, in any repository or period.
+    </MudText>
+    <MudSimpleTable Outlined="true" Elevation="0" Dense="true">
+        <tbody>
+            @foreach (var contributor in _excluded)
+            {
+                <tr @key="contributor.Id">
+                    <td>
+                        <MudLink Href="@($"contributors/{contributor.Id}{PeriodQuery}")">@contributor.Name</MudLink>
+                        <MudText Typo="Typo.caption" Class="d-block mud-text-secondary">@contributor.Email</MudText>
+                    </td>
+                    <td style="text-align: right">
+                        <MudButton aria-label="@($"Include {contributor.Name}")" OnClick="@(() => IncludeAsync(contributor.Id))">Include</MudButton>
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </MudSimpleTable>
+}
+
+@code {
+    private List<Contributor> _excluded = [];
+
+    protected override async Task OnParametersSetAsync()
+    {
+        await base.OnParametersSetAsync();
+        _excluded = await ContributorService.ListExcludedAsync();
+    }
+
+    private async Task IncludeAsync(int id)
+    {
+        try
+        {
+            await ContributorService.SetExcludedAsync(id, false);
+        }
+        catch (InvalidContributorChangeException exception)
+        {
+            Snackbar.Add(exception.Message, Severity.Error);
+        }
+
+        await OnParametersSetAsync();
+    }
 }
