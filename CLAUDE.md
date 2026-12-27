@@ -7,7 +7,10 @@ See @README.md for the project structure, commands, configuration and how activi
 - **Git access:** only through `IGitClient`. Never call the `git` command; the host may not have it.
 - **Database:** SQLite now, Postgres and MSSQL later. Keep queries in provider-neutral LINQ, without raw SQL.
   Store timestamps as UTC `DateTime` and group by `Commit.AuthorDate`.
-- **Writes during a sync:** go through `RepositorySynchronizer.WriteAsync`, because SQLite allows one writer at a time.
+- **Writes during a sync:** go through `DatabaseWriter.WriteAsync`, because SQLite allows one writer at a time.
+  This includes other writes to contributors and commits, which can coincide with a sync.
+- **Linked identities:** a commit keeps the contributor it was made with. Resolve `PrimaryContributorId` when
+  reading, and only change links through `ContributorService`, which keeps them one level deep.
 - **Syncs:** always start through `SyncService.RequestAsync`, never by calling the synchronizer directly.
 - **Analysis changes:** increase `AnalysisVersion` in `RepositorySynchronizer` when commits are analysed differently.
   Otherwise, stored commits keep their old figures.

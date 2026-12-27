@@ -1,0 +1,97 @@
+using Microsoft.EntityFrameworkCore;
+using Shunt.Core.Entities;
+
+namespace Shunt.Data.Contributors;
+
+/// <summary>The identities cannot be linked or unlinked; the message can be shown to the user.</summary>
+public class InvalidContributorLinkException(string message) : Exception(message);
+
+/// <param name="Linked">The other identities of the same person.</param>
+public sealed record ContributorIdentities(Contributor Primary, IReadOnlyList<Contributor> Linked);
+
+/// <summary>
+/// Links the identities of one person to a primary identity. Commits keep the identity they were made with, so
+/// every link can be undone.
+/// </summary>
+public sealed class ContributorService(IDbContextFactory<ShuntDbContext> contextFactory, DatabaseWriter writer)
+{
+    /// <summary>Finds a person by any of their identities.</summary>
+    public async Task<ContributorIdentities?> FindAsync(int id, CancellationToken cancellationToken = default)
+    {
+        await using var context = await contextFactory.CreateDbContextAsync(cancellationToken);
+        var primaryIds = context.Contributors.Where(c => c.Id == id).Select(c => c.PrimaryContributorId ?? c.Id);
+        var identities = await context.Contributors.AsNoTracking()
+            .Where(c => primaryIds.Contains(c.PrimaryContributorId ?? c.Id))
+            .OrderBy(c => c.Email)
+            .ToListAsync(cancellationToken);
+
+        var primary = identities.Find(c => c.PrimaryContributorId is null);
+        return primary is null ? null : new ContributorIdentities(primary, identities.Where(c => c != primary).ToList());
+    }
+
+    /// <summary>Lists the contributors that can be linked to a primary contributor, those with the same name first.</summary>
+    public async Task<List<Contributor>> ListLinkableAsync(
+        Contributor primary, CancellationToken cancellationToken = default)
+    {
+        await using var context = await contextFactory.CreateDbContextAsync(cancellationToken);
+        var contributors = await context.Contributors.AsNoTracking()
+            .Where(c => c.PrimaryContributorId == null && c.Id != primary.Id)
+            .ToListAsync(cancellationToken);
+        return contributors
+            .OrderByDescending(c => string.Equals(c.Name, primary.Name, StringComparison.OrdinalIgnoreCase))
+            .ThenBy(c => c.Name, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(c => c.Email, StringComparer.Ordinal)
+            .ToList();
+    }
+
+    /// <summary>Links a contributor, along with any identities already linked to it, to a primary contributor.</summary>
+    public Task LinkAsync(int id, int primaryId, CancellationToken cancellationToken = default) =>
+        writer.WriteAsync(async context =>
+        {
+            if (id == primaryId)
+            {
+                throw new InvalidContributorLinkException("A contributor cannot be linked to itself.");
+            }
+
+            var contributor = await GetAsync(context, id, cancellationToken);
+            var primary = await GetAsync(context, primaryId, cancellationToken);
+            if (contributor.PrimaryContributorId is not null || primary.PrimaryContributorId is not null)
+            {
+                var linked = contributor.PrimaryContributorId is not null ? contributor : primary;
+                throw new InvalidContributorLinkException($"{linked.Email} is already linked to another contributor.");
+            }
+
+            await MoveAsync(context, id, primaryId, cancellationToken);
+        }, cancellationToken);
+
+    /// <summary>Makes a linked identity the primary one. The current primary becomes linked to it.</summary>
+    public Task MakePrimaryAsync(int id, CancellationToken cancellationToken = default) =>
+        writer.WriteAsync(async context =>
+        {
+            var contributor = await GetAsync(context, id, cancellationToken);
+            if (contributor.PrimaryContributorId is { } currentId)
+            {
+                await SeparateAsync(context, id, cancellationToken);
+                await MoveAsync(context, currentId, id, cancellationToken);
+            }
+        }, cancellationToken);
+
+    /// <summary>Makes a linked identity a separate contributor again.</summary>
+    public Task UnlinkAsync(int id, CancellationToken cancellationToken = default) =>
+        writer.WriteAsync(context => SeparateAsync(context, id, cancellationToken), cancellationToken);
+
+    /// <summary>Moves a primary contributor and its linked identities, so that links stay one level deep.</summary>
+    private static Task MoveAsync(ShuntDbContext context, int fromId, int toId, CancellationToken cancellationToken) =>
+        context.Contributors
+            .Where(c => c.Id == fromId || c.PrimaryContributorId == fromId)
+            .ExecuteUpdateAsync(s => s.SetProperty(c => c.PrimaryContributorId, (int?)toId), cancellationToken);
+
+    private static Task SeparateAsync(ShuntDbContext context, int id, CancellationToken cancellationToken) =>
+        context.Contributors
+            .Where(c => c.Id == id)
+            .ExecuteUpdateAsync(s => s.SetProperty(c => c.PrimaryContributorId, (int?)null), cancellationToken);
+
+    private static async Task<Contributor> GetAsync(ShuntDbContext context, int id, CancellationToken cancellationToken) =>
+        await context.Contributors.AsNoTracking().FirstOrDefaultAsync(c => c.Id == id, cancellationToken)
+        ?? throw new InvalidContributorLinkException("This contributor no longer exists.");
+}

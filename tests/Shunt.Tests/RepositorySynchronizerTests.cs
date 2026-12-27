@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Shunt.Core.Git;
+using Shunt.Data.Contributors;
 using Shunt.Data.Sync;
 using Shunt.Tests.Support;
 
@@ -146,6 +147,62 @@ public sealed class RepositorySynchronizerTests : IDisposable
     }
 
     [Fact]
+    public async Task Links_survive_a_new_analysis_and_new_commits()
+    {
+        var id = await _database.AddRepositoryAsync(_remote.Path);
+        _remote.Commit("a.txt", "1\n");
+        _remote.Commit("a.txt", "2\n", "Ada", "ada@home.example");
+        await SyncAsync(id);
+        await LinkAsync("ada@home.example", "ada@example.com");
+
+        _database.ShuntOptions.ExcludedFilePatterns.Add("**/generated.txt");
+        _remote.Commit("a.txt", "3\n", "Ada", "ada@home.example");
+        await SyncAsync(id);
+
+        await AssertLinkedAsync("ada@home.example", "ada@example.com");
+    }
+
+    [Theory]
+    [InlineData("ada@example.com", "ada@home.example")]
+    [InlineData("ada@home.example", "ada@example.com")]
+    public async Task Linked_identities_stay_until_none_of_them_has_commits(string removed, string kept)
+    {
+        using var otherRemote = new TestRemote(_directory.Combine("other"));
+        _remote.Commit("a.txt", "1\n", "Ada", removed);
+        otherRemote.Commit("b.txt", "1\n", "Ada", kept);
+        var first = await _database.AddRepositoryAsync(_remote.Path);
+        var second = await _database.AddRepositoryAsync(otherRemote.Path);
+        await SyncAsync(first);
+        await SyncAsync(second);
+        await LinkAsync("ada@home.example", "ada@example.com");
+
+        await _synchronizer.DeleteAsync(first, default);
+        await AssertLinkedAsync("ada@home.example", "ada@example.com");
+
+        await _synchronizer.DeleteAsync(second, default);
+        Assert.Empty(await GetContributorEmailsAsync());
+    }
+
+    [Fact]
+    public async Task Linked_identities_stay_when_only_another_linked_identity_has_commits()
+    {
+        using var otherRemote = new TestRemote(_directory.Combine("other"));
+        _remote.Commit("a.txt", "1\n");
+        _remote.Commit("a.txt", "2\n", "Ada", "ada@home.example");
+        otherRemote.Commit("b.txt", "1\n", "Ada", "ada@old.example");
+        var first = await _database.AddRepositoryAsync(_remote.Path);
+        await SyncAsync(first);
+        await SyncAsync(await _database.AddRepositoryAsync(otherRemote.Path));
+        await LinkAsync("ada@home.example", "ada@example.com");
+        await LinkAsync("ada@old.example", "ada@example.com");
+
+        await _synchronizer.DeleteAsync(first, default);
+
+        await AssertLinkedAsync("ada@home.example", "ada@example.com");
+        await AssertLinkedAsync("ada@old.example", "ada@example.com");
+    }
+
+    [Fact]
     public async Task Passes_the_decrypted_token_to_git()
     {
         GitRemote? received = null;
@@ -176,9 +233,24 @@ public sealed class RepositorySynchronizerTests : IDisposable
     }
 
     private RepositorySynchronizer CreateSynchronizer(IGitClient client) =>
-        new(_database, client, _database.TokenProtector, Options.Create(_database.ShuntOptions));
+        new(_database, _database.Writer, client, _database.TokenProtector, Options.Create(_database.ShuntOptions));
 
     private Task SyncAsync(int id) => _synchronizer.SyncAsync(id, null, default);
+
+    private async Task LinkAsync(string email, string primaryEmail)
+    {
+        await using var context = _database.CreateDbContext();
+        var ids = await context.Contributors.ToDictionaryAsync(c => c.Email, c => c.Id);
+        await new ContributorService(_database, _database.Writer).LinkAsync(ids[email], ids[primaryEmail]);
+    }
+
+    private async Task AssertLinkedAsync(string email, string primaryEmail)
+    {
+        await using var context = _database.CreateDbContext();
+        var contributors = await context.Contributors.ToDictionaryAsync(c => c.Email);
+        Assert.Equal(contributors[primaryEmail].Id, contributors[email].PrimaryContributorId);
+        Assert.Null(contributors[primaryEmail].PrimaryContributorId);
+    }
 
     private async Task<List<string>> GetContributorEmailsAsync()
     {

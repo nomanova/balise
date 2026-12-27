@@ -43,7 +43,11 @@ Run a single instance of Shunt per data directory.
 - Binary files and excluded files do not count towards lines.
 - Contributors are matched by email address, after applying the repository's
   [`.mailmap`](https://git-scm.com/docs/gitmailmap). Someone who uses two addresses appears twice until they are
-  mapped there.
+  mapped there or linked in Shunt.
+- Identities linked in Shunt count as one contributor in all repositories, under the name and address of the
+  primary identity. Link them with **Link identity** on a contributor's page. This changes no commits and can be
+  undone. Links are lost once none of the linked identities has commits left, such as after removing the
+  repository.
 - A squash merge counts as one commit by the author of the squash commit.
 - Renames are detected slightly differently than by the `git` command, so line counts can deviate a little.
 

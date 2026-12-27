@@ -1,3 +1,4 @@
+using Microsoft.EntityFrameworkCore;
 using Shunt.Core.Entities;
 using Shunt.Data.Metrics;
 using Shunt.Tests.Support;
@@ -31,7 +32,7 @@ public sealed class ActivityServiceTests : IDisposable
             Create(web, bob, daysAgo: 0, added: 0, removed: 0, isMerge: true),
             Create(web, bob, daysAgo: -1, added: 0, removed: 0));
         context.SaveChanges();
-        (WebId, ApiId, AdaId) = (web.Id, api.Id, ada.Id);
+        (WebId, ApiId, AdaId, BobId) = (web.Id, api.Id, ada.Id, bob.Id);
     }
 
     private int WebId { get; }
@@ -39,6 +40,8 @@ public sealed class ActivityServiceTests : IDisposable
     private int ApiId { get; }
 
     private int AdaId { get; }
+
+    private int BobId { get; }
 
     [Fact]
     public async Task Totals_cover_the_period_without_merges()
@@ -69,6 +72,27 @@ public sealed class ActivityServiceTests : IDisposable
         Assert.Equal([("Ada", 3), ("Bob", 2)], report.Contributors.Select(c => (c.Name, c.Totals.Commits)));
         Assert.Equal([(WebId, 4), (ApiId, 1)], report.Repositories.Select(r => (r.Id, r.Totals.Commits)));
         Assert.Equal(Today.AddDays(-1), report.Repositories[1].LastActive);
+    }
+
+    [Fact]
+    public async Task Linked_identities_count_as_their_primary_contributor()
+    {
+        await using (var context = _database.CreateDbContext())
+        {
+            (await context.Contributors.SingleAsync(c => c.Id == BobId)).PrimaryContributorId = AdaId;
+            await context.SaveChangesAsync();
+        }
+
+        var all = await _service.GetReportAsync(new ActivityFilter(Today.AddDays(-29), Today));
+        var ada = await _service.GetReportAsync(new ActivityFilter(Today.AddDays(-29), Today, ContributorId: AdaId));
+
+        // Both identities were active today, which counts as one active day and one active contributor.
+        Assert.Equal(new(5, 142, 58, 1, 3), all.Totals);
+        Assert.Equal(all.Totals, ada.Totals);
+        Assert.Equal(1, all.Trend[^1].Totals.ActiveContributors);
+        var contributor = Assert.Single(all.Contributors);
+        Assert.Equal((AdaId, "Ada", "ada@example.com"), (contributor.Id, contributor.Name, contributor.Detail));
+        Assert.Equal(all.Totals, contributor.Totals);
     }
 
     [Fact]

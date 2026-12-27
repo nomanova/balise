@@ -1,6 +1,9 @@
 namespace Shunt.Core.Metrics;
 
-/// <summary>Non-merge commits by one contributor in one repository on one date.</summary>
+/// <summary>
+/// Non-merge commits by one contributor in one repository on one date. A contributor with linked identities can
+/// have several rows for the same repository and date.
+/// </summary>
 public sealed record ActivityRow(
     DateOnly Date, int RepositoryId, int ContributorId, int Commits, long LinesAdded, long LinesRemoved);
 

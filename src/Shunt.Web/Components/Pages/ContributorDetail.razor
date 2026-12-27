@@ -1,13 +1,54 @@
 @page "/contributors/{Id:int}"
 @inherits ActivityPageBase
+@inject ContributorService Contributors
+@inject NavigationManager Navigation
+@inject IDialogService Dialogs
+@inject ISnackbar Snackbar
 
-@if (_contributor is not null && Report is not null)
+@if (_identities is not null && Report is not null)
 {
-    <PageHeader Title="@_contributor.Name" Subtitle="@_contributor.Email" />
+    <PageHeader Title="@_identities.Primary.Name" Subtitle="@_identities.Primary.Email">
+        <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Link" OnClick="LinkAsync">Link identity</MudButton>
+    </PageHeader>
     <ActivityFilterBar Selected="Period" ShowRepository="true" RepositoryId="RepositoryFilter" />
     <ActivityTotalsTiles Totals="Report.Totals" ShowContributors="false" />
     <ActivityTrendCharts Report="Report" ShowContributors="false" />
     <BreakdownTable Title="Repositories" Items="Report.Repositories" LinkPrefix="repositories" LinkQuery="@PeriodQuery" />
+    @if (_identities.Linked.Count > 0)
+    {
+        <MudPaper Outlined="true">
+            <MudText Typo="Typo.subtitle1" HtmlTag="h2" Class="px-4 py-3">Identities</MudText>
+            <MudSimpleTable Elevation="0" Dense="true">
+                <thead>
+                    <tr>
+                        <th>Name</th>
+                        <th>Email address</th>
+                        <th></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr @key="_identities.Primary.Id">
+                        <td>@_identities.Primary.Name</td>
+                        <td>@_identities.Primary.Email</td>
+                        <td style="text-align: right">Primary</td>
+                    </tr>
+                    @foreach (var identity in _identities.Linked)
+                    {
+                        <tr @key="identity.Id">
+                            <td>@identity.Name</td>
+                            <td>@identity.Email</td>
+                            <td style="text-align: right; white-space: nowrap">
+                                <MudButton Size="Size.Small" aria-label="@($"Make {identity.Email} primary")"
+                                           OnClick="@(() => MakePrimaryAsync(identity))">Make primary</MudButton>
+                                <MudButton Size="Size.Small" aria-label="@($"Unlink {identity.Email}")"
+                                           OnClick="@(() => UnlinkAsync(identity))">Unlink</MudButton>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </MudSimpleTable>
+        </MudPaper>
+    }
 }
 else if (_loaded)
 {
@@ -16,7 +57,7 @@ else if (_loaded)
 }
 
 @code {
-    private Contributor? _contributor;
+    private ContributorIdentities? _identities;
     private bool _loaded;
 
     [Parameter]
@@ -26,8 +67,48 @@ else if (_loaded)
 
     protected override async Task OnParametersSetAsync()
     {
-        _contributor = await Activity.FindContributorAsync(Id);
+        var identities = await Contributors.FindAsync(Id);
+        if (identities is not null && identities.Primary.Id != Id)
+        {
+            // Only primary identities have a page. The query string holds the selected period and repository.
+            var query = new Uri(Navigation.Uri).Query;
+            Navigation.NavigateTo($"contributors/{identities.Primary.Id}{query}", replace: true);
+            return;
+        }
+
+        _identities = identities;
         await base.OnParametersSetAsync();
         _loaded = true;
+    }
+
+    private async Task LinkAsync()
+    {
+        var parameters = new DialogParameters<LinkIdentityDialog> { { d => d.Primary, _identities!.Primary } };
+        var options = new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true };
+        var dialog = await Dialogs.ShowAsync<LinkIdentityDialog>(null, parameters, options);
+        await dialog.Result;
+        await OnParametersSetAsync();
+    }
+
+    private async Task MakePrimaryAsync(Contributor identity)
+    {
+        try
+        {
+            await Contributors.MakePrimaryAsync(identity.Id);
+            Snackbar.Add($"{identity.Email} is now the primary identity.", Severity.Success);
+        }
+        catch (InvalidContributorLinkException exception)
+        {
+            Snackbar.Add(exception.Message, Severity.Error);
+        }
+
+        await OnParametersSetAsync();
+    }
+
+    private async Task UnlinkAsync(Contributor identity)
+    {
+        await Contributors.UnlinkAsync(identity.Id);
+        Snackbar.Add($"{identity.Email} was unlinked.", Severity.Success);
+        await OnParametersSetAsync();
     }
 }

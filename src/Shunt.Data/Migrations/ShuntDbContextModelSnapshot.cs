@@ -80,10 +80,15 @@ namespace Shunt.Data.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("TEXT");
 
+                    b.Property<int?>("PrimaryContributorId")
+                        .HasColumnType("INTEGER");
+
                     b.HasKey("Id");
 
                     b.HasIndex("Email")
                         .IsUnique();
+
+                    b.HasIndex("PrimaryContributorId");
 
                     b.ToTable("Contributors");
                 });
@@ -162,6 +167,14 @@ namespace Shunt.Data.Migrations
                     b.Navigation("Contributor");
 
                     b.Navigation("Repository");
+                });
+
+            modelBuilder.Entity("Shunt.Core.Entities.Contributor", b =>
+                {
+                    b.HasOne("Shunt.Core.Entities.Contributor", null)
+                        .WithMany()
+                        .HasForeignKey("PrimaryContributorId")
+                        .OnDelete(DeleteBehavior.Restrict);
                 });
 #pragma warning restore 612, 618
         }

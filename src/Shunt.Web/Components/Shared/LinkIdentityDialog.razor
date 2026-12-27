@@ -1,0 +1,80 @@
+@inject ContributorService Contributors
+
+<MudDialog>
+    <TitleContent>
+        <MudText Typo="Typo.h6">Link identity</MudText>
+    </TitleContent>
+    <DialogContent>
+        @if (_error is not null)
+        {
+            <MudAlert Severity="Severity.Error" Dense="true" Class="mb-4">@_error</MudAlert>
+        }
+        <MudText Class="mb-4">
+            Choose another identity of @Primary.Name. Its activity in all repositories will count
+            for @Primary.Email. Identities already linked to it are moved along with it.
+        </MudText>
+        <MudAutocomplete T="Contributor" @bind-Value="_selected" Label="Name or email address" SearchFunc="SearchAsync"
+                         ToStringFunc="@(c => c is null ? "" : $"{c.Name} ({c.Email})")" MaxItems="25" AutoFocus="true"
+                         Variant="Variant.Outlined">
+            <ItemTemplate Context="contributor">
+                <MudText>@contributor.Name</MudText>
+                <MudText Typo="Typo.caption" Class="d-block mud-text-secondary">@contributor.Email</MudText>
+            </ItemTemplate>
+            <NoItemsTemplate>
+                <MudText Class="px-4 py-2">No other contributors found.</MudText>
+            </NoItemsTemplate>
+        </MudAutocomplete>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="@(() => Dialog.Cancel())">Cancel</MudButton>
+        <MudButton Color="Color.Primary" Variant="Variant.Filled" OnClick="LinkAsync"
+                   Disabled="@(_selected is null || _saving)">Link</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    private List<Contributor>? _linkable;
+    private Contributor? _selected;
+    private bool _saving;
+    private string? _error;
+
+    [CascadingParameter]
+    public IMudDialogInstance Dialog { get; set; } = null!;
+
+    /// <summary>The contributor to link another identity to.</summary>
+    [Parameter, EditorRequired]
+    public required Contributor Primary { get; set; }
+
+    private async Task<IEnumerable<Contributor>> SearchAsync(string? text, CancellationToken cancellationToken)
+    {
+        _linkable ??= await Contributors.ListLinkableAsync(Primary, cancellationToken);
+        var search = text?.Trim() ?? "";
+        return _linkable.Where(c =>
+            c.Name.Contains(search, StringComparison.OrdinalIgnoreCase)
+            || c.Email.Contains(search, StringComparison.OrdinalIgnoreCase));
+    }
+
+    private async Task LinkAsync()
+    {
+        if (_selected is null)
+        {
+            return;
+        }
+
+        _saving = true;
+        _error = null;
+        try
+        {
+            await Contributors.LinkAsync(_selected.Id, Primary.Id);
+            Dialog.Close();
+        }
+        catch (InvalidContributorLinkException exception)
+        {
+            _error = exception.Message;
+        }
+        finally
+        {
+            _saving = false;
+        }
+    }
+}

@@ -18,11 +18,14 @@ public sealed class TestDatabase : IDbContextFactory<ShuntDbContext>
         _options = new DbContextOptionsBuilder<ShuntDbContext>()
             .UseSqlite($"Data Source={ShuntOptions.DatabasePath};Pooling=False")
             .Options;
+        Writer = new DatabaseWriter(this);
         using var context = CreateDbContext();
         context.Database.Migrate();
     }
 
     public ShuntOptions ShuntOptions { get; }
+
+    public DatabaseWriter Writer { get; }
 
     public ITokenProtector TokenProtector { get; } = new DataProtectionTokenProtector(new EphemeralDataProtectionProvider());
 

@@ -14,6 +14,7 @@ public sealed record SyncProgress(int Analysed, int Total);
 /// <summary>Brings the stored commits of a repository in line with its remote default branch.</summary>
 public sealed class RepositorySynchronizer(
     IDbContextFactory<ShuntDbContext> contextFactory,
+    DatabaseWriter writer,
     IGitClient gitClient,
     ITokenProtector tokenProtector,
     IOptions<ShuntOptions> options)
@@ -21,10 +22,6 @@ public sealed class RepositorySynchronizer(
     // Increase when a change to the analysis requires all commits to be analysed again.
     private const int AnalysisVersion = 1;
     private const int BatchSize = 500;
-
-    // SQLite has a single writer. Taking turns here avoids lock timeouts between parallel syncs, and
-    // prevents two syncs from creating the same contributor.
-    private readonly SemaphoreSlim _writeLock = new(1, 1);
 
     public async Task SyncAsync(
         int repositoryId, Action<SyncProgress>? onProgress, CancellationToken cancellationToken)
@@ -76,10 +73,10 @@ public sealed class RepositorySynchronizer(
         await UpdateRepositoryAsync(repositoryId, head?.Branch, fingerprint, cancellationToken);
     }
 
-    /// <summary>Deletes the repository, its commits, its clone and contributors that have no commits left.</summary>
+    /// <summary>Deletes the repository, its commits, its clone and contributors that are no longer used.</summary>
     public async Task DeleteAsync(int repositoryId, CancellationToken cancellationToken)
     {
-        await WriteAsync(async context =>
+        await writer.WriteAsync(async context =>
         {
             await context.Repositories.Where(r => r.Id == repositoryId).ExecuteDeleteAsync(cancellationToken);
             await RemoveUnusedContributorsAsync(context, cancellationToken);
@@ -98,7 +95,7 @@ public sealed class RepositorySynchronizer(
 
     private Task SaveBatchAsync(
         Import import, IReadOnlyList<GitCommit> commits, bool replaceExisting, CancellationToken cancellationToken) =>
-        WriteAsync(async context =>
+        writer.WriteAsync(async context =>
         {
             if (replaceExisting)
             {
@@ -148,7 +145,7 @@ public sealed class RepositorySynchronizer(
 
     private Task RemoveCommitsAsync(
         int repositoryId, IReadOnlyCollection<string> shas, CancellationToken cancellationToken) =>
-        WriteAsync(async context =>
+        writer.WriteAsync(async context =>
         {
             foreach (var batch in shas.Chunk(BatchSize))
             {
@@ -162,31 +159,32 @@ public sealed class RepositorySynchronizer(
 
     private Task UpdateRepositoryAsync(
         int repositoryId, string? branch, string fingerprint, CancellationToken cancellationToken) =>
-        WriteAsync(context => context.Repositories
+        writer.WriteAsync(context => context.Repositories
             .Where(r => r.Id == repositoryId)
             .ExecuteUpdateAsync(setters => setters
                 .SetProperty(r => r.DefaultBranch, branch)
                 .SetProperty(r => r.AnalysisFingerprint, fingerprint), cancellationToken), cancellationToken);
 
-    private static Task RemoveUnusedContributorsAsync(ShuntDbContext context, CancellationToken cancellationToken) =>
-        context.Contributors
-            .Where(contributor => !context.Commits.Any(c => c.ContributorId == contributor.Id))
-            .ExecuteDeleteAsync(cancellationToken);
-
-    private async Task WriteAsync(Func<ShuntDbContext, Task> write, CancellationToken cancellationToken)
+    /// <summary>
+    /// Removes contributors without commits. Linked identities stay as long as one of them has commits, so that
+    /// a link survives when the commits of one identity disappear.
+    /// </summary>
+    private static async Task RemoveUnusedContributorsAsync(ShuntDbContext context, CancellationToken cancellationToken)
     {
-        await _writeLock.WaitAsync(cancellationToken);
-        try
-        {
-            await using var context = await contextFactory.CreateDbContextAsync(cancellationToken);
-            await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
-            await write(context);
-            await transaction.CommitAsync(cancellationToken);
-        }
-        finally
-        {
-            _writeLock.Release();
-        }
+        var unused = context.Contributors
+            .Where(contributor => !context.Commits.Any(c => c.ContributorId == contributor.Id));
+
+        // Linked identities refer to their primary, so they have to go first.
+        await unused
+            .Where(contributor => contributor.PrimaryContributorId != null
+                && !context.Commits.Any(c => c.ContributorId == contributor.PrimaryContributorId)
+                && !context.Contributors.Any(other => other.PrimaryContributorId == contributor.PrimaryContributorId
+                    && context.Commits.Any(c => c.ContributorId == other.Id)))
+            .ExecuteDeleteAsync(cancellationToken);
+        await unused
+            .Where(contributor => contributor.PrimaryContributorId == null
+                && !context.Contributors.Any(other => other.PrimaryContributorId == contributor.Id))
+            .ExecuteDeleteAsync(cancellationToken);
     }
 
     private static (string Name, string Email) ResolveAuthor(Mailmap mailmap, GitCommit commit)

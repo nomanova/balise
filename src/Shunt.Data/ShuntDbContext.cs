@@ -36,6 +36,10 @@ public class ShuntDbContext(DbContextOptions<ShuntDbContext> options) : DbContex
             entity.Property(c => c.Name).HasMaxLength(200);
             entity.Property(c => c.Email).HasMaxLength(320);
             entity.HasIndex(c => c.Email).IsUnique();
+
+            // MSSQL does not support cascading within a table.
+            entity.HasOne<Contributor>().WithMany()
+                .HasForeignKey(c => c.PrimaryContributorId).OnDelete(DeleteBehavior.Restrict);
         });
 
         modelBuilder.Entity<Commit>(entity =>

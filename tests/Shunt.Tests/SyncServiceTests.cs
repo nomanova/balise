@@ -179,7 +179,8 @@ public sealed class SyncServiceTests : IAsyncLifetime
     private SyncService CreateService()
     {
         var options = Options.Create(_database.ShuntOptions);
-        var synchronizer = new RepositorySynchronizer(_database, _git, _database.TokenProtector, options);
+        var synchronizer = new RepositorySynchronizer(
+            _database, _database.Writer, _git, _database.TokenProtector, options);
         return new SyncService(_database, synchronizer, options, NullLogger<SyncService>.Instance);
     }
 }
