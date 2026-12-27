@@ -1,0 +1,59 @@
+@page "/repositories/{Id:int}"
+@inherits ActivityPageBase
+@implements IDisposable
+@inject RepositoryService Repositories
+@inject SyncService Sync
+
+@if (_repository is not null && Report is not null)
+{
+    <PageHeader Title="@_repository.Name" Subtitle="@Describe(_repository)">
+        <SyncStatusLabel Repository="_repository" />
+        <MudButton Variant="Variant.Outlined" OnClick="@(() => Sync.RequestAsync(Id))"
+                   Disabled="@(_repository.SyncRequestedAt is not null)">Sync now</MudButton>
+    </PageHeader>
+    <ActivityFilterBar Selected="Period" />
+    <ActivityTotalsTiles Totals="Report.Totals" />
+    <ActivityTrendCharts Report="Report" />
+    <BreakdownTable Title="Contributors" Items="Report.Contributors" LinkPrefix="contributors" LinkQuery="@PeriodQuery" />
+}
+else if (_loaded)
+{
+    <PageHeader Title="Repository not found" />
+    <MudLink Href="repositories">Back to repositories</MudLink>
+}
+
+@code {
+    private TrackedRepository? _repository;
+    private bool _loaded;
+
+    [Parameter]
+    public int Id { get; set; }
+
+    protected override int? RepositoryId => Id;
+
+    protected override void OnInitialized() => Sync.Changed += OnSyncChanged;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        _repository = await Repositories.FindAsync(Id);
+        await base.OnParametersSetAsync();
+        _loaded = true;
+    }
+
+    public void Dispose() => Sync.Changed -= OnSyncChanged;
+
+    private static string Describe(TrackedRepository repository) =>
+        repository.DefaultBranch is null ? repository.Url : $"{repository.Url} · {repository.DefaultBranch}";
+
+    private void OnSyncChanged() => _ = InvokeAsync(async () =>
+    {
+        var previous = _repository;
+        _repository = await Repositories.FindAsync(Id);
+        if (_repository?.LastSyncSucceededAt != previous?.LastSyncSucceededAt)
+        {
+            await base.OnParametersSetAsync();
+        }
+
+        StateHasChanged();
+    });
+}

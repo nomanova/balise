@@ -1,0 +1,44 @@
+@inject SyncService Sync
+
+@{
+    var (icon, color, text) = Describe();
+}
+<div class="d-flex align-center gap-2">
+    <MudIcon Icon="@icon" Color="color" Size="Size.Small" />
+    <MudText Typo="Typo.body2">@text</MudText>
+</div>
+@if (Repository.Status == SyncStatus.Failed && Repository.LastError is not null)
+{
+    <MudText Typo="Typo.caption" Class="d-block mud-text-secondary">@Repository.LastError</MudText>
+}
+
+@code {
+    [Parameter, EditorRequired]
+    public required TrackedRepository Repository { get; set; }
+
+    private (string Icon, Color Color, string Text) Describe()
+    {
+        if (Repository.Status == SyncStatus.Running)
+        {
+            var text = Sync.GetProgress(Repository.Id) switch
+            {
+                null => "Fetching from the server",
+                { Total: 0 } => "Finishing",
+                var p => $"Analysing commits: {p.Analysed:N0} of {p.Total:N0}",
+            };
+            return (Icons.Material.Filled.Sync, Color.Info, text);
+        }
+
+        if (Repository.SyncRequestedAt is not null)
+        {
+            return (Icons.Material.Filled.Schedule, Color.Default, "Waiting to sync");
+        }
+
+        return Repository.Status switch
+        {
+            SyncStatus.Succeeded => (Icons.Material.Filled.CheckCircle, Color.Success, "Up to date"),
+            SyncStatus.Failed => (Icons.Material.Filled.Error, Color.Error, "Sync failed"),
+            _ => (Icons.Material.Filled.RemoveCircleOutline, Color.Default, "Not synced yet"),
+        };
+    }
+}

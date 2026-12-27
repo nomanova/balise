@@ -1,0 +1,24 @@
+<div class="shunt-tiles mb-4">
+    @Tile("Commits", Totals.Commits)
+    @Tile("Lines added", Totals.LinesAdded)
+    @Tile("Lines removed", Totals.LinesRemoved)
+    @if (ShowContributors)
+    {
+        @Tile("Active contributors", Totals.ActiveContributors)
+    }
+    @Tile("Active days", Totals.ActiveDays)
+</div>
+
+@code {
+    [Parameter, EditorRequired]
+    public required ActivityTotals Totals { get; set; }
+
+    [Parameter]
+    public bool ShowContributors { get; set; } = true;
+
+    private static RenderFragment Tile(string label, long value) =>
+        @<MudPaper Outlined="true" Class="pa-4">
+            <MudText Typo="Typo.body2" Class="mud-text-secondary">@label</MudText>
+            <MudText Typo="Typo.h5"><strong>@value.ToString("N0")</strong></MudText>
+        </MudPaper>;
+}

@@ -1,0 +1,33 @@
+@page "/contributors/{Id:int}"
+@inherits ActivityPageBase
+
+@if (_contributor is not null && Report is not null)
+{
+    <PageHeader Title="@_contributor.Name" Subtitle="@_contributor.Email" />
+    <ActivityFilterBar Selected="Period" ShowRepository="true" RepositoryId="RepositoryFilter" />
+    <ActivityTotalsTiles Totals="Report.Totals" ShowContributors="false" />
+    <ActivityTrendCharts Report="Report" ShowContributors="false" />
+    <BreakdownTable Title="Repositories" Items="Report.Repositories" LinkPrefix="repositories" LinkQuery="@PeriodQuery" />
+}
+else if (_loaded)
+{
+    <PageHeader Title="Contributor not found" />
+    <MudLink Href="contributors">Back to contributors</MudLink>
+}
+
+@code {
+    private Contributor? _contributor;
+    private bool _loaded;
+
+    [Parameter]
+    public int Id { get; set; }
+
+    protected override int? ContributorId => Id;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        _contributor = await Activity.FindContributorAsync(Id);
+        await base.OnParametersSetAsync();
+        _loaded = true;
+    }
+}

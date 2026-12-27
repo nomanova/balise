@@ -1,0 +1,11 @@
+@page "/contributors"
+@inherits ActivityPageBase
+
+<PageHeader Title="Contributors" />
+
+@if (Report is not null)
+{
+    <ActivityFilterBar Selected="Period" ShowRepository="true" RepositoryId="RepositoryFilter" />
+    <BreakdownTable Title="@($"{Report.Contributors.Count:N0} active contributors")" Items="Report.Contributors"
+                    LinkPrefix="contributors" LinkQuery="@PeriodQuery" />
+}

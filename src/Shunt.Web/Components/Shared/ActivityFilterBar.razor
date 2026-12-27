@@ -1,0 +1,53 @@
+@inject NavigationManager Navigation
+@inject RepositoryService Repositories
+
+<div class="shunt-filters">
+    <MudSelect T="string" Label="Period" Value="Selected.Key" ValueChanged="SelectPeriod" ToStringFunc="@(k => Period.Parse(k).Label)"
+               Variant="Variant.Outlined" Margin="Margin.Dense">
+        @foreach (var period in Period.All)
+        {
+            <MudSelectItem T="string" Value="period.Key">@period.Label</MudSelectItem>
+        }
+    </MudSelect>
+    @if (ShowRepository)
+    {
+        <MudSelect T="int?" Label="Repository" Value="RepositoryId" ValueChanged="SelectRepository" ToStringFunc="GetRepositoryName"
+                   Variant="Variant.Outlined" Margin="Margin.Dense">
+            <MudSelectItem T="int?" Value="null">All repositories</MudSelectItem>
+            @foreach (var repository in _repositories)
+            {
+                <MudSelectItem T="int?" Value="repository.Id">@repository.Name</MudSelectItem>
+            }
+        </MudSelect>
+    }
+</div>
+
+@code {
+    private List<TrackedRepository> _repositories = [];
+
+    [Parameter, EditorRequired]
+    public required Period Selected { get; set; }
+
+    [Parameter]
+    public bool ShowRepository { get; set; }
+
+    [Parameter]
+    public int? RepositoryId { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (ShowRepository)
+        {
+            _repositories = await Repositories.ListAsync();
+        }
+    }
+
+    private string GetRepositoryName(int? id) =>
+        id is null ? "All repositories" : _repositories.Find(r => r.Id == id)?.Name ?? "";
+
+    private void SelectPeriod(string? key) =>
+        Navigation.NavigateTo(Navigation.GetUriWithQueryParameter("period", key));
+
+    private void SelectRepository(int? id) =>
+        Navigation.NavigateTo(Navigation.GetUriWithQueryParameter("repository", id));
+}

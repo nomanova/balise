@@ -1,0 +1,79 @@
+@{
+    var perBucket = Report.BucketSize switch
+    {
+        BucketSize.Day => "per day",
+        BucketSize.Week => "per week",
+        _ => "per month",
+    };
+}
+
+<MudGrid Spacing="4" Class="mb-4">
+    <MudItem xs="12" md="@(ShowContributors ? 6 : 12)">
+        <TrendChart Title="@($"Commits {perBucket}")" Labels="_labels" Series="@([Series("Commits", t => t.Commits)])" />
+    </MudItem>
+    @if (ShowContributors)
+    {
+        <MudItem xs="12" md="6">
+            <TrendChart Title="@($"Active contributors {perBucket}")" Labels="_labels"
+                        Series="@([Series("Active contributors", t => t.ActiveContributors)])" />
+        </MudItem>
+    }
+    <MudItem xs="12">
+        <TrendChart Title="@($"Lines changed {perBucket}")" Labels="_labels"
+                    Series="@([Series("Lines added", t => t.LinesAdded), Series("Lines removed", t => t.LinesRemoved)])" />
+    </MudItem>
+    <MudItem xs="12">
+        <MudExpansionPanels Outlined="true" Elevation="0">
+            <MudExpansionPanel Text="Show the figures as a table">
+                <MudSimpleTable Dense="true" Elevation="0" Class="shunt-number">
+                    <thead>
+                        <tr>
+                            <th>@(Report.BucketSize == BucketSize.Week ? "Week of" : Report.BucketSize.ToString())</th>
+                            <th class="text-right">Commits</th>
+                            <th class="text-right">Lines added</th>
+                            <th class="text-right">Lines removed</th>
+                            @if (ShowContributors)
+                            {
+                                <th class="text-right">Active contributors</th>
+                            }
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var (label, bucket) in _labels.Zip(Report.Trend).Reverse())
+                        {
+                            <tr>
+                                <td>@label</td>
+                                <td class="text-right">@bucket.Totals.Commits.ToString("N0")</td>
+                                <td class="text-right">@bucket.Totals.LinesAdded.ToString("N0")</td>
+                                <td class="text-right">@bucket.Totals.LinesRemoved.ToString("N0")</td>
+                                @if (ShowContributors)
+                                {
+                                    <td class="text-right">@bucket.Totals.ActiveContributors.ToString("N0")</td>
+                                }
+                            </tr>
+                        }
+                    </tbody>
+                </MudSimpleTable>
+            </MudExpansionPanel>
+        </MudExpansionPanels>
+    </MudItem>
+</MudGrid>
+
+@code {
+    private string[] _labels = [];
+
+    [Parameter, EditorRequired]
+    public required ActivityReport Report { get; set; }
+
+    [Parameter]
+    public bool ShowContributors { get; set; } = true;
+
+    protected override void OnParametersSet()
+    {
+        var format = Report.BucketSize == BucketSize.Month ? "MMM yyyy" : "d MMM";
+        _labels = Report.Trend.Select(b => b.Start.ToString(format)).ToArray();
+    }
+
+    private ChartSeries<double> Series(string name, Func<ActivityTotals, double> value) =>
+        new() { Name = name, Data = Report.Trend.Select(b => value(b.Totals)).ToArray() };
+}

@@ -1,0 +1,30 @@
+@page "/"
+@inherits ActivityPageBase
+@inject RepositoryService Repositories
+
+<PageHeader Title="Dashboard" />
+
+@if (_hasRepositories == false)
+{
+    <MudPaper Outlined="true" Class="pa-8 d-flex flex-column align-center gap-4">
+        <MudText>Add a git repository to see its activity here.</MudText>
+        <MudButton Href="repositories" Variant="Variant.Filled" Color="Color.Primary">Go to repositories</MudButton>
+    </MudPaper>
+}
+else if (Report is not null)
+{
+    <ActivityFilterBar Selected="Period" ShowRepository="true" RepositoryId="RepositoryFilter" />
+    <ActivityTotalsTiles Totals="Report.Totals" />
+    <ActivityTrendCharts Report="Report" />
+    @if (RepositoryFilter is null)
+    {
+        <BreakdownTable Title="Repositories" Items="Report.Repositories" LinkPrefix="repositories" LinkQuery="@PeriodQuery" />
+    }
+}
+
+@code {
+    private bool? _hasRepositories;
+
+    protected override async Task OnInitializedAsync() =>
+        _hasRepositories = (await Repositories.ListAsync()).Count > 0;
+}

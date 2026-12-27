@@ -1,0 +1,32 @@
+<MudPaper Outlined="true" Class="pa-4">
+    <MudText Typo="Typo.subtitle1" HtmlTag="h2">@Title</MudText>
+    <MudChart T="double" ChartType="ChartType.Bar" ChartSeries="Series" ChartLabels="Labels" ChartOptions="CreateOptions()"
+              MatchBoundsToSize="true" Width="100%" Height="260px" />
+</MudPaper>
+
+@code {
+    // Few enough to stay readable on a phone.
+    private const int MaxLabels = 5;
+
+    [CascadingParameter(Name = "IsDarkMode")]
+    public bool IsDarkMode { get; set; }
+
+    [Parameter, EditorRequired]
+    public required string Title { get; set; }
+
+    [Parameter, EditorRequired]
+    public required string[] Labels { get; set; }
+
+    [Parameter, EditorRequired]
+    public required List<ChartSeries<double>> Series { get; set; }
+
+    private BarChartOptions CreateOptions() => new()
+    {
+        ChartPalette = IsDarkMode ? ["#338ced", "#e76624"] : ["#257de0", "#f47230"],
+        BarWidthRatio = 0.6,
+        ShowLegend = Series.Count > 1,
+        MaxNumYAxisTicks = 6,
+        YAxisFormat = "N0",
+        XAxisLabelInterval = Math.Max(1, (int)Math.Ceiling(Labels.Length / (double)MaxLabels)),
+    };
+}

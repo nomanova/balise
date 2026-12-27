@@ -1,0 +1,91 @@
+@inject RepositoryService Repositories
+@inject SyncService Sync
+
+<MudDialog>
+    <TitleContent>
+        <MudText Typo="Typo.h6">@(Repository is null ? "Add repository" : "Edit repository")</MudText>
+    </TitleContent>
+    <DialogContent>
+        @if (_error is not null)
+        {
+            <MudAlert Severity="Severity.Error" Dense="true" Class="mb-4">@_error</MudAlert>
+        }
+        <div class="d-flex flex-column gap-3">
+            <MudTextField @bind-Value="_url" Label="Clone URL" Placeholder="https://github.com/owner/repository.git"
+                          ReadOnly="@(Repository is not null)" AutoFocus="@(Repository is null)" Variant="Variant.Outlined" />
+            <MudTextField @bind-Value="_name" Label="Name (optional)" Variant="Variant.Outlined"
+                          HelperText="Taken from the URL when empty" MaxLength="200" />
+            <MudTextField @bind-Value="_username" Label="Username (optional)" Variant="Variant.Outlined" MaxLength="200"
+                          HelperText="Most servers accept any username together with a token" autocomplete="off" />
+            <MudTextField @bind-Value="_token" Label="@(HasToken ? "New access token (optional)" : "Access token (optional)")"
+                          InputType="InputType.Password" Variant="Variant.Outlined" Disabled="_removeToken" autocomplete="new-password"
+                          HelperText="@(HasToken ? "Leave empty to keep the stored token" : "Needed for private repositories. Read-only access is enough.")" />
+            @if (HasToken)
+            {
+                <MudCheckBox @bind-Value="_removeToken" Label="Remove the stored token" />
+            }
+        </div>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="@(() => Dialog.Cancel())">Cancel</MudButton>
+        <MudButton Color="Color.Primary" Variant="Variant.Filled" OnClick="SaveAsync" Disabled="_saving">
+            @(Repository is null ? "Add" : "Save")
+        </MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    private string? _url;
+    private string? _name;
+    private string? _username;
+    private string? _token;
+    private bool _removeToken;
+    private bool _saving;
+    private string? _error;
+
+    [CascadingParameter]
+    public IMudDialogInstance Dialog { get; set; } = null!;
+
+    /// <summary>The repository to edit, or null to add one.</summary>
+    [Parameter]
+    public TrackedRepository? Repository { get; set; }
+
+    private bool HasToken => Repository?.ProtectedToken is not null;
+
+    protected override void OnInitialized()
+    {
+        _url = Repository?.Url;
+        _name = Repository?.Name;
+        _username = Repository?.Username;
+    }
+
+    private async Task SaveAsync()
+    {
+        _saving = true;
+        _error = null;
+        try
+        {
+            int id;
+            if (Repository is null)
+            {
+                id = (await Repositories.AddAsync(_url ?? "", _name, _username, _token)).Id;
+            }
+            else
+            {
+                id = Repository.Id;
+                await Repositories.UpdateAsync(id, _name, _username, _token, _removeToken);
+            }
+
+            await Sync.RequestAsync(id);
+            Dialog.Close();
+        }
+        catch (InvalidRepositoryException exception)
+        {
+            _error = exception.Message;
+        }
+        finally
+        {
+            _saving = false;
+        }
+    }
+}
