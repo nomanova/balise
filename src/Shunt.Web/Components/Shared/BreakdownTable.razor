@@ -16,6 +16,10 @@
         <MudTh Class="shunt-right"><MudTableSortLabel T="ActivityBreakdown" SortBy="i => i.Totals.LinesRemoved">Lines removed</MudTableSortLabel></MudTh>
         <MudTh Class="shunt-right"><MudTableSortLabel T="ActivityBreakdown" SortBy="i => i.Totals.ActiveDays">Active days</MudTableSortLabel></MudTh>
         <MudTh Class="shunt-right"><MudTableSortLabel T="ActivityBreakdown" SortBy="i => i.LastActive">Last active</MudTableSortLabel></MudTh>
+        @if (RowActions is not null)
+        {
+            <MudTh></MudTh>
+        }
     </HeaderContent>
     <RowTemplate>
         <MudTd DataLabel="Name">
@@ -30,6 +34,10 @@
         <MudTd DataLabel="Lines removed" Class="shunt-right">@context.Totals.LinesRemoved.ToString("N0")</MudTd>
         <MudTd DataLabel="Active days" Class="shunt-right">@context.Totals.ActiveDays.ToString("N0")</MudTd>
         <MudTd DataLabel="Last active" Class="shunt-right">@context.LastActive.ToString("d MMM yyyy")</MudTd>
+        @if (RowActions is not null)
+        {
+            <MudTd Class="shunt-right">@RowActions(context)</MudTd>
+        }
     </RowTemplate>
     <NoRecordsContent>No activity in this period.</NoRecordsContent>
     <PagerContent>
@@ -54,6 +62,10 @@
 
     [Parameter]
     public string? LinkQuery { get; set; }
+
+    /// <summary>Buttons shown at the end of each row.</summary>
+    [Parameter]
+    public RenderFragment<ActivityBreakdown>? RowActions { get; set; }
 
     private bool Matches(ActivityBreakdown item) =>
         string.IsNullOrWhiteSpace(_search)

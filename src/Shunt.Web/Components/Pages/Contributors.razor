@@ -9,7 +9,12 @@
 {
     <ActivityFilterBar Selected="Period" ShowRepository="true" RepositoryId="RepositoryFilter" />
     <BreakdownTable Title="@($"{Report.Contributors.Count:N0} active contributors")" Items="Report.Contributors"
-                    LinkPrefix="contributors" LinkQuery="@PeriodQuery" />
+                    LinkPrefix="contributors" LinkQuery="@PeriodQuery">
+        <RowActions Context="contributor">
+            <MudButton Size="Size.Small" aria-label="@($"Exclude {contributor.Name} from statistics")"
+                       OnClick="@(() => SetExcludedAsync(contributor.Id, contributor.Name, true))">Exclude</MudButton>
+        </RowActions>
+    </BreakdownTable>
 }
 
 @if (_excluded.Count > 0)
@@ -28,7 +33,7 @@
                         <MudText Typo="Typo.caption" Class="d-block mud-text-secondary">@contributor.Email</MudText>
                     </td>
                     <td style="text-align: right">
-                        <MudButton aria-label="@($"Include {contributor.Name}")" OnClick="@(() => IncludeAsync(contributor.Id))">Include</MudButton>
+                        <MudButton aria-label="@($"Include {contributor.Name}")" OnClick="@(() => SetExcludedAsync(contributor.Id, contributor.Name, false))">Include</MudButton>
                     </td>
                 </tr>
             }
@@ -45,11 +50,12 @@
         _excluded = await ContributorService.ListExcludedAsync();
     }
 
-    private async Task IncludeAsync(int id)
+    private async Task SetExcludedAsync(int id, string name, bool isExcluded)
     {
         try
         {
-            await ContributorService.SetExcludedAsync(id, false);
+            await ContributorService.SetExcludedAsync(id, isExcluded);
+            Snackbar.Add($"{name} is {(isExcluded ? "excluded from" : "included in")} the statistics.", Severity.Success);
         }
         catch (InvalidContributorChangeException exception)
         {

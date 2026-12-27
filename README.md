@@ -48,9 +48,9 @@ Run a single instance of Shunt per data directory.
   primary identity. Link them with **Link identity** on a contributor's page. This changes no commits and can be
   undone. Links are lost once none of the linked identities has commits left, such as after removing the
   repository, unless the contributor is excluded.
-- Contributors who are excluded, such as bots, do not count at all, in any repository. Exclude them on their own page;
-  the **Contributors** page lists who is excluded and can include them again. This applies immediately, without a
-  sync, and covers all linked identities. An identity that is linked follows its primary identity, and counts again
+- Contributors who are excluded, such as bots, do not count at all, in any repository. Exclude them on the
+  **Contributors** page or on their own page. The **Contributors** page also lists who is excluded and can include
+  them again. This applies immediately, without a sync, and covers all linked identities. An identity that is linked follows its primary identity, and counts again
   once it is unlinked. An exclusion is kept when the contributor has no commits left.
 - A squash merge counts as one commit by the author of the squash commit.
 - Renames are detected slightly differently than by the `git` command, so line counts can deviate a little.
