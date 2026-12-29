@@ -17,7 +17,7 @@
         @Tile("75th percentile", Duration.Format(_report.Total?.Percentile75), "one in four took longer")
     </div>
     <div class="mb-4">
-        <TrendChart Title="@($"Median cycle time in days, {PerBucket}")" Labels="_labels" Series="_series" YAxisFormat="0.#" />
+        <TrendChart Title="@($"Median cycle time in hours, {PerBucket}")" Labels="_labels" Series="_series" YAxisFormat="#,0.#" />
     </div>
 
     <MudPaper Outlined="true" Class="mb-4">
@@ -144,7 +144,7 @@
         _labels = _report.Trend.Select(b => b.Start.ToString(format)).ToArray();
         _series =
         [
-            new() { Name = "Median cycle time", Data = _report.Trend.Select(b => b.Median?.TotalDays ?? 0).ToArray() },
+            new() { Name = "Median cycle time", Data = _report.Trend.Select(b => b.Median?.TotalHours ?? 0).ToArray() },
         ];
     }
 

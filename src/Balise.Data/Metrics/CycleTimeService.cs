@@ -19,6 +19,11 @@ public sealed class CycleTimeService(IDbContextFactory<BaliseDbContext> contextF
         var end = StartOf(to.AddDays(1));
         var merged = context.PullRequests.AsNoTracking()
             .Where(p => p.State == PullRequestState.Merged && p.MergedAt < end);
+
+        // An older pull request is imported when it was updated later, such as by a comment. Others merged around the
+        // same time are missing, so it would misrepresent that time.
+        merged = merged.Where(p => p.Repository!.PullRequestsSyncedFrom == null
+            || p.MergedAt >= p.Repository.PullRequestsSyncedFrom);
         if (from is { } firstDate)
         {
             var start = StartOf(firstDate);

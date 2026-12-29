@@ -56,6 +56,26 @@ public sealed class CycleTimeServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task Leaves_out_pull_requests_merged_before_the_import_period_of_their_repository()
+    {
+        await using (var context = _database.CreateDbContext())
+        {
+            context.Attach(_web).Entity.PullRequestsSyncedFrom =
+                Today.AddDays(-10).ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);
+            await context.SaveChangesAsync();
+        }
+
+        Add(_web, _ada, Today.AddDays(-11), hours: 500);
+        Add(_web, _ada, Today.AddDays(-10), hours: 1);
+        Add(_api, _ada, Today.AddDays(-12), hours: 2);
+
+        var report = await _service.GetReportAsync(null, Today);
+
+        Assert.Equal(["api", "web"], Names(report));
+        Assert.Equal(Today.AddDays(-12), report.Trend[0].Start);
+    }
+
+    [Fact]
     public async Task Filters_by_repository_and_project()
     {
         Add(_web, _ada, Today, hours: 1);

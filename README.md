@@ -93,6 +93,8 @@ selected period, by UTC date.
   the account as a bot instead.
 - On Azure DevOps, **Approved with suggestions** counts as an approval, and **Wait for author** and **Rejected** as a
   change request.
+- Pull requests merged before the import period, set with `PullRequestHistory`, do not count. Some are still imported
+  because they were updated later, such as by a comment.
 - Providers limit the number of requests. When the limit is reached, the import continues at the next sync, so
   the first import of a large repository can take several hours. It starts with the oldest pull requests.
 
