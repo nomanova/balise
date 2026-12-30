@@ -129,6 +129,54 @@ public sealed class CycleTimeServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task Without_jira_the_start_of_the_work_is_not_reported()
+    {
+        Add(_web, _ada, Today, hours: 1, title: "WEB-1 Search");
+
+        var report = await GetAsync();
+
+        Assert.False(report.IsJiraConnected);
+        Assert.Null(report.FromWorkStart);
+    }
+
+    [Fact]
+    public async Task Work_starts_when_the_issue_first_gets_a_chosen_status()
+    {
+        ConnectJira("in progress");
+        AddIssue("WEB-1", "Backlog", ("In Progress", 30), ("Backlog", 25), ("In Progress", 10));
+        AddIssue("WEB-2", "Backlog", ("Done", 30));
+        AddIssue("WEB-3", "In Progress", ("Done", 1));
+        Add(_web, _ada, Today, hours: 5, title: "bugfix/web-1_search");
+        Add(_web, _ada, Today, hours: 4, title: "WEB-2 Never started");
+        Add(_web, _ada, Today, hours: 3, title: "WEB-3 Created in progress");
+        Add(_web, _ada, Today, hours: 2, title: "WEB-4 Not imported");
+
+        var report = await GetAsync();
+
+        Assert.True(report.IsJiraConnected);
+        Assert.Equal([Hours(25), null, Hours(97), null], report.PullRequests.Select(p => p.Time.FromWorkStart));
+        Assert.Equal(2, report.FromWorkStart!.Count);
+    }
+
+    [Fact]
+    public async Task Work_only_counts_for_the_first_pull_request_of_an_issue_in_any_repository()
+    {
+        ConnectJira("In Progress");
+        AddIssue("WEB-1", "Backlog", ("In Progress", 60));
+        AddIssue("WEB-2", "Backlog", ("In Progress", 80));
+        Add(_web, _ada, Today, hours: 50, state: PullRequestState.Declined, title: "WEB-1 Rejected attempt");
+        Add(_api, _ada, Today, hours: 40, title: "WEB-1 Back end");
+        Add(_web, _ada, Today, hours: 30, title: "WEB-1 Front end");
+        Add(_web, _ada, Today, hours: 20, title: "WEB-1 and WEB-2");
+
+        Assert.Equal([Hours(20), null, Hours(60)], (await GetAsync()).PullRequests.Select(p => p.Time.FromWorkStart));
+
+        // Another filter does not turn a later pull request into the first.
+        var filtered = await _service.GetReportAsync(null, Today, repositoryId: _web.Id);
+        Assert.Equal([null, Hours(60)], filtered.PullRequests.Select(p => p.Time.FromWorkStart));
+    }
+
+    [Fact]
     public async Task Without_pull_requests_there_are_no_summaries()
     {
         var report = await _service.GetReportAsync(null, Today);
@@ -146,9 +194,37 @@ public sealed class CycleTimeServiceTests : IDisposable
 
     private Task<CycleTimeReport> GetAsync() => _service.GetReportAsync(Today.AddDays(-29), Today);
 
+    private void ConnectJira(params string[] startStatuses)
+    {
+        using var context = _database.CreateDbContext();
+        context.JiraConnections.Add(new JiraConnection
+        {
+            Url = "https://example.atlassian.net", CloudId = "id", Email = "ada@example.com", ProtectedToken = "x",
+            StartStatuses = [.. startStatuses],
+        });
+        context.SaveChanges();
+    }
+
+    /// <summary>Adds an issue that was created 100 hours before the time that pull requests are merged today.</summary>
+    private void AddIssue(string key, string initialStatus, params (string Status, int HoursBefore)[] changes)
+    {
+        var mergeTime = Today.ToDateTime(new TimeOnly(12, 0), DateTimeKind.Utc);
+        using var context = _database.CreateDbContext();
+        context.Issues.Add(new Issue
+        {
+            ExternalId = key, Key = key, Type = "Story", Status = "Done", InitialStatus = initialStatus,
+            CreatedAt = mergeTime.AddHours(-100), UpdatedAt = mergeTime,
+            StatusChanges = changes.Select(c => new IssueStatusChange
+            {
+                FromStatus = "", ToStatus = c.Status, ChangedAt = mergeTime.AddHours(-c.HoursBefore),
+            }).ToList(),
+        });
+        context.SaveChanges();
+    }
+
     private void Add(
         TrackedRepository repository, ProviderAccount author, DateOnly mergedOn, int hours,
-        PullRequestState state = PullRequestState.Merged,
+        PullRequestState state = PullRequestState.Merged, string title = "Change",
         params (ProviderAccount Reviewer, ReviewKind Kind, int AfterHours)[] reviews)
     {
         var mergedAt = mergedOn.ToDateTime(new TimeOnly(12, 0), DateTimeKind.Utc);
@@ -158,7 +234,7 @@ public sealed class CycleTimeServiceTests : IDisposable
         {
             RepositoryId = repository.Id,
             Number = ++_number,
-            Title = "Change",
+            Title = title,
             Url = "https://example.com",
             State = state,
             AuthorId = author.Id,

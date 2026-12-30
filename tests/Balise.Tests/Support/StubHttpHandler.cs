@@ -10,6 +10,9 @@ public sealed class StubHttpHandler : HttpMessageHandler
 
     public List<(Uri Uri, string? Authorization)> Requests { get; } = [];
 
+    /// <summary>The content sent with each request, or null for those without.</summary>
+    public List<string?> Bodies { get; } = [];
+
     public void Respond(
         string content, HttpStatusCode status = HttpStatusCode.OK, params (string Name, string Value)[] headers)
     {
@@ -25,9 +28,11 @@ public sealed class StubHttpHandler : HttpMessageHandler
         _responses.Enqueue(response);
     }
 
-    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+    protected override async Task<HttpResponseMessage> SendAsync(
+        HttpRequestMessage request, CancellationToken cancellationToken)
     {
         Requests.Add((request.RequestUri!, request.Headers.Authorization?.ToString()));
-        return Task.FromResult(_responses.Dequeue());
+        Bodies.Add(request.Content is null ? null : await request.Content.ReadAsStringAsync(cancellationToken));
+        return _responses.Dequeue();
     }
 }

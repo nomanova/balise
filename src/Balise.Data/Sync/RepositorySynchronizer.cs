@@ -3,6 +3,7 @@ using System.Text;
 using Balise.Core;
 using Balise.Core.Entities;
 using Balise.Core.Git;
+using Balise.Data.Issues;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 
@@ -12,10 +13,11 @@ public enum SyncStep
 {
     Commits,
     PullRequests,
+    Issues,
 }
 
-/// <param name="Analysed">The number of commits or pull requests processed so far.</param>
-/// <param name="Total">The number of commits to analyse in this sync. Not known for pull requests.</param>
+/// <param name="Analysed">The number of commits, pull requests or issues processed so far.</param>
+/// <param name="Total">The number to process in this sync. Not known for pull requests.</param>
 public sealed record SyncProgress(int Analysed, int Total, SyncStep Step = SyncStep.Commits);
 
 /// <summary>Brings the stored commits of a repository in line with its remote default branch.</summary>
@@ -80,7 +82,7 @@ public sealed class RepositorySynchronizer(
         await UpdateRepositoryAsync(repositoryId, head?.Branch, fingerprint, cancellationToken);
     }
 
-    /// <summary>Deletes the repository, its commits, its clone and contributors that are no longer used.</summary>
+    /// <summary>Deletes the repository, its commits, its clone, and contributors and issues that are no longer used.</summary>
     public async Task DeleteAsync(int repositoryId, CancellationToken cancellationToken)
     {
         await writer.WriteAsync(async context =>
@@ -94,6 +96,7 @@ public sealed class RepositorySynchronizer(
                     && !context.PullRequestReviews.Any(r => r.ReviewerId == a.Id))
                 .ExecuteDeleteAsync(cancellationToken);
             await RemoveUnusedContributorsAsync(context, cancellationToken);
+            await IssueSynchronizer.RemoveUnusedAsync(context, cancellationToken);
         }, cancellationToken);
         CloneDirectory.Delete(options.Value.GetClonePath(repositoryId));
     }

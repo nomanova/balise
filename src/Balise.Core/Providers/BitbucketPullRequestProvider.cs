@@ -18,6 +18,7 @@ public sealed class BitbucketPullRequestProvider(HttpClient httpClient) : IPullR
         httpClient,
         "Bitbucket",
         ApiRoot.Host,
+        "pull requests",
         "read:pullrequest:bitbucket",
         new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower });
 

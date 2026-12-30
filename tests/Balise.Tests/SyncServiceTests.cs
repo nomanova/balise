@@ -1,6 +1,7 @@
 using Balise.Core.Entities;
 using Balise.Core.Git;
 using Balise.Core.Providers;
+using Balise.Data.Issues;
 using Balise.Data.PullRequests;
 using Balise.Data.Sync;
 using Balise.Tests.Support;
@@ -18,6 +19,7 @@ public sealed class SyncServiceTests : IAsyncLifetime
     private readonly TemporaryDirectory _directory = new();
     private readonly FakeGitClient _git = new();
     private readonly FakePullRequestProvider _provider = new();
+    private readonly FakeJiraClient _jira = new();
     private readonly TestDatabase _database;
     private readonly SyncService _service;
 
@@ -171,6 +173,24 @@ public sealed class SyncServiceTests : IAsyncLifetime
         Assert.Null((await _database.GetRepositoryAsync(id)).PullRequestError);
     }
 
+    [Fact]
+    public async Task Failure_to_import_issues_does_not_fail_the_sync()
+    {
+        var jira = new JiraService(_database, _database.Writer, _jira, _database.TokenProtector);
+        await jira.SaveAsync("https://example.atlassian.net", "ada@example.com", "secret", ["In Progress"]);
+        _provider.PullRequests.Add(new(
+            1, "WEB-1", "https://example.com", PullRequestState.Declined, null, DateTime.UtcNow, DateTime.UtcNow, null));
+        _jira.OnRead = () => throw new ProviderException("No access.");
+        var id = await _database.AddRepositoryAsync(FakePullRequestProvider.RepositoryUrl);
+        await _service.StartAsync(default);
+
+        await _service.RequestAllAsync();
+
+        await WaitForStatusAsync(id, SyncStatus.Succeeded);
+        Assert.Null((await _database.GetRepositoryAsync(id)).PullRequestError);
+        Assert.Equal("No access.", (await jira.FindAsync())!.LastError);
+    }
+
     public Task InitializeAsync() => Task.CompletedTask;
 
     public async Task DisposeAsync()
@@ -205,6 +225,8 @@ public sealed class SyncServiceTests : IAsyncLifetime
             _database, _database.Writer, _git, _database.TokenProtector, options);
         var pullRequestSynchronizer = new PullRequestSynchronizer(
             _database, _database.Writer, [_provider], _database.TokenProtector, options);
-        return new SyncService(_database, synchronizer, pullRequestSynchronizer, options, NullLogger<SyncService>.Instance);
+        var issueSynchronizer = new IssueSynchronizer(_database, _database.Writer, _jira, _database.TokenProtector);
+        return new SyncService(
+            _database, synchronizer, pullRequestSynchronizer, issueSynchronizer, options, NullLogger<SyncService>.Instance);
     }
 }

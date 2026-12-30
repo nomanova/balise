@@ -29,6 +29,7 @@
             {
                 null => "Fetching from the server",
                 { Step: SyncStep.PullRequests } p => $"Importing pull requests: {p.Analysed:N0}",
+                { Step: SyncStep.Issues } p => $"Importing issues: {p.Analysed:N0} of {p.Total:N0}",
                 { Total: 0 } => "Finishing",
                 var p => $"Analysing commits: {p.Analysed:N0} of {p.Total:N0}",
             };

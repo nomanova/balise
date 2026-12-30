@@ -36,6 +36,10 @@
                 </tr>
             </thead>
             <tbody>
+                @if (_report.IsJiraConnected)
+                {
+                    @Phase("Work started to pull request", "From the status in Jira until the first pull request of the issue is ready for review. Overlaps with the next phase.", _report.FromWorkStart)
+                }
                 @Phase("First commit to pull request", "Until it is ready for review. When the first commit is unknown, the time as a draft.", _report.ToPullRequest)
                 @Phase("Time to first response", "Until the first comment, approval or change request by someone else", _report.ToFirstResponse)
                 @Phase("First response to last approval", "Zero when the first response is the only approval", _report.ToLastApproval)
@@ -52,6 +56,10 @@
         <HeaderContent>
             <MudTh>Pull request</MudTh>
             <MudTh Class="balise-right"><MudTableSortLabel T="MergedPullRequest" SortBy="p => p.Time.Total">Cycle time</MudTableSortLabel></MudTh>
+            @if (_report.IsJiraConnected)
+            {
+                <MudTh Class="balise-right"><MudTableSortLabel T="MergedPullRequest" SortBy="p => p.Time.FromWorkStart ?? TimeSpan.MinValue">From work start</MudTableSortLabel></MudTh>
+            }
             <MudTh Class="balise-right"><MudTableSortLabel T="MergedPullRequest" SortBy="p => p.Time.ToPullRequest ?? TimeSpan.MinValue">To pull request</MudTableSortLabel></MudTh>
             <MudTh Class="balise-right"><MudTableSortLabel T="MergedPullRequest" SortBy="p => p.Time.ToFirstResponse ?? TimeSpan.MinValue">To first response</MudTableSortLabel></MudTh>
             <MudTh Class="balise-right"><MudTableSortLabel T="MergedPullRequest" SortBy="p => p.Time.ToLastApproval ?? TimeSpan.MinValue">To last approval</MudTableSortLabel></MudTh>
@@ -66,6 +74,10 @@
                 </MudText>
             </MudTd>
             <MudTd DataLabel="Cycle time" Class="balise-right balise-nowrap">@Duration.Format(context.Time.Total)</MudTd>
+            @if (_report.IsJiraConnected)
+            {
+                <MudTd DataLabel="From work start" Class="balise-right balise-nowrap">@Duration.Format(context.Time.FromWorkStart)</MudTd>
+            }
             <MudTd DataLabel="To pull request" Class="balise-right balise-nowrap">@Duration.Format(context.Time.ToPullRequest)</MudTd>
             <MudTd DataLabel="To first response" Class="balise-right balise-nowrap">@Duration.Format(context.Time.ToFirstResponse)</MudTd>
             <MudTd DataLabel="To last approval" Class="balise-right balise-nowrap">@Duration.Format(context.Time.ToLastApproval)</MudTd>

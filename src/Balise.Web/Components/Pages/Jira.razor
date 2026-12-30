@@ -1,0 +1,153 @@
+@page "/jira"
+@implements IDisposable
+@inject JiraService JiraService
+@inject SyncService Sync
+@inject IDialogService Dialogs
+@inject ISnackbar Snackbar
+
+<PageHeader Title="Jira" Subtitle="Shows when the work on an issue started, for issues named in the titles of pull requests" />
+
+@if (_statuses is not null)
+{
+    @if (_connection is not null)
+    {
+        @if (_connection.LastError is not null)
+        {
+            <MudAlert Severity="Severity.Error" Dense="true" Class="mb-4">The last import stopped: @_connection.LastError</MudAlert>
+        }
+        <MudText Typo="Typo.body2" Class="mb-4 mud-text-secondary">
+            @($"{_issueCount:N0}") issues imported · Last synced: @RelativeTime.Format(_connection.LastSyncedAt)
+        </MudText>
+    }
+    <MudPaper Outlined="true" Class="pa-4" MaxWidth="640px">
+        @if (_error is not null)
+        {
+            <MudAlert Severity="Severity.Error" Dense="true" Class="mb-4">@_error</MudAlert>
+        }
+        <div class="d-flex flex-column gap-3">
+            <MudTextField @bind-Value="_url" Label="Site address" Placeholder="https://example.atlassian.net"
+                          Variant="Variant.Outlined" MaxLength="300" HelperText="Only Jira Cloud is supported" />
+            <MudTextField @bind-Value="_email" Label="Email address" Variant="Variant.Outlined" MaxLength="320" autocomplete="off"
+                          HelperText="Of the Atlassian account that the token belongs to" />
+            <MudTextField @bind-Value="_token" Label="@(_connection is null ? "API token" : "New API token (optional)")"
+                          InputType="InputType.Password" Variant="Variant.Outlined" autocomplete="new-password"
+                          HelperText="@(_connection is null ? "With the scope read:jira-work" : "Leave empty to keep the stored token")" />
+            <MudSelect T="string" Label="Work has started in" MultiSelection="true" @bind-SelectedValues="_startStatuses"
+                       Variant="Variant.Outlined" MaxHeight="400"
+                       HelperText="@(_issueCount == 0 ? "More statuses can be chosen after the first import" : "The first time that an issue gets one of these statuses counts")">
+                @foreach (var status in _statuses)
+                {
+                    <MudSelectItem T="string" Value="status">@status</MudSelectItem>
+                }
+            </MudSelect>
+            <div class="d-flex gap-2">
+                <MudButton Color="Color.Primary" Variant="Variant.Filled" OnClick="SaveAsync" Disabled="_saving">
+                    @(_connection is null ? "Connect" : "Save")
+                </MudButton>
+                @if (_connection is not null)
+                {
+                    <MudButton OnClick="DisconnectAsync" Disabled="_saving">Disconnect</MudButton>
+                }
+            </div>
+        </div>
+    </MudPaper>
+}
+
+@code {
+    private const string DefaultStartStatus = "In Progress";
+    private static readonly TimeSpan RefreshDelay = TimeSpan.FromSeconds(1);
+
+    private JiraConnection? _connection;
+    private List<string>? _statuses;
+    private IReadOnlyCollection<string> _startStatuses = [];
+    private int _issueCount;
+    private string? _url;
+    private string? _email;
+    private string? _token;
+    private bool _saving;
+    private string? _error;
+    private bool _refreshing;
+
+    protected override async Task OnInitializedAsync()
+    {
+        Sync.Changed += OnSyncChanged;
+        await LoadAsync();
+        ResetForm();
+    }
+
+    public void Dispose() => Sync.Changed -= OnSyncChanged;
+
+    /// <summary>Reads what a sync can change, without touching what the user is entering.</summary>
+    private async Task LoadAsync()
+    {
+        _connection = await JiraService.FindAsync();
+        _issueCount = await JiraService.CountIssuesAsync();
+        var seen = await JiraService.ListStatusesAsync();
+        _statuses = (_connection?.StartStatuses ?? [DefaultStartStatus])
+            .Concat(_startStatuses)
+            .Where(s => !seen.Contains(s))
+            .Distinct()
+            .Concat(seen)
+            .ToList();
+    }
+
+    private void ResetForm()
+    {
+        _url = _connection?.Url;
+        _email = _connection?.Email;
+        _token = null;
+        _startStatuses = _connection?.StartStatuses ?? [DefaultStartStatus];
+    }
+
+    private async Task SaveAsync()
+    {
+        _saving = true;
+        _error = null;
+        try
+        {
+            await JiraService.SaveAsync(_url, _email, _token, _startStatuses);
+            await Sync.RequestAllAsync();
+            await LoadAsync();
+            ResetForm();
+            Snackbar.Add("Saved. The issues are imported with the next sync, which has been requested.", Severity.Success);
+        }
+        catch (Exception exception) when (exception is InvalidJiraConnectionException
+            or Balise.Core.Providers.ProviderException or Balise.Core.Git.GitException)
+        {
+            _error = exception.Message;
+        }
+        finally
+        {
+            _saving = false;
+        }
+    }
+
+    private async Task DisconnectAsync()
+    {
+        var confirmed = await Dialogs.ShowMessageBoxAsync(
+            "Disconnect Jira?",
+            "This deletes the stored token and the imported issues from Balise. Nothing changes in Jira.",
+            yesText: "Disconnect", cancelText: "Cancel");
+        if (confirmed == true)
+        {
+            await JiraService.DisconnectAsync();
+            await LoadAsync();
+            ResetForm();
+        }
+    }
+
+    // Progress is reported often. Waiting before reading, instead of after, makes sure that the last change is shown.
+    private void OnSyncChanged() => _ = InvokeAsync(async () =>
+    {
+        if (_statuses is null || _refreshing)
+        {
+            return;
+        }
+
+        _refreshing = true;
+        await Task.Delay(RefreshDelay);
+        _refreshing = false;
+        await LoadAsync();
+        StateHasChanged();
+    });
+}

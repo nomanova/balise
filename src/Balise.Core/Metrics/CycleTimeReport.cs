@@ -15,6 +15,7 @@ public sealed record MergedPullRequest(
     CycleTime Time);
 
 /// <summary>Cycle time figures for the pull requests merged in one period. Summaries are null without any data.</summary>
+/// <param name="IsJiraConnected">Whether the start of the work can be known at all.</param>
 /// <param name="PullRequests">All merged pull requests, slowest first.</param>
 public sealed record CycleTimeReport(
     int Merged,
@@ -24,6 +25,8 @@ public sealed record CycleTimeReport(
     DurationSummary? ToFirstResponse,
     DurationSummary? ToLastApproval,
     DurationSummary? ToMerge,
+    DurationSummary? FromWorkStart,
+    bool IsJiraConnected,
     BucketSize BucketSize,
     IReadOnlyList<CycleTimeBucket> Trend,
     IReadOnlyList<MergedPullRequest> PullRequests);

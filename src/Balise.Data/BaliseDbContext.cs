@@ -20,6 +20,12 @@ public class BaliseDbContext(DbContextOptions<BaliseDbContext> options) : DbCont
 
     public DbSet<ProviderAccount> ProviderAccounts => Set<ProviderAccount>();
 
+    public DbSet<JiraConnection> JiraConnections => Set<JiraConnection>();
+
+    public DbSet<Issue> Issues => Set<Issue>();
+
+    public DbSet<IssueStatusChange> IssueStatusChanges => Set<IssueStatusChange>();
+
     protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
     {
         // SQLite returns dates without a kind, while Postgres only accepts UTC.
@@ -92,6 +98,31 @@ public class BaliseDbContext(DbContextOptions<BaliseDbContext> options) : DbCont
 
         modelBuilder.Entity<PullRequestReview>(entity =>
             entity.HasOne(r => r.Reviewer).WithMany().OnDelete(DeleteBehavior.Restrict));
+
+        modelBuilder.Entity<JiraConnection>(entity =>
+        {
+            entity.Property(c => c.Url).HasMaxLength(300);
+            entity.Property(c => c.CloudId).HasMaxLength(64);
+            entity.Property(c => c.Email).HasMaxLength(320);
+        });
+
+        modelBuilder.Entity<Issue>(entity =>
+        {
+            entity.Property(i => i.ExternalId).HasMaxLength(64);
+            entity.Property(i => i.Key).HasMaxLength(64);
+            entity.Property(i => i.Type).HasMaxLength(200);
+            entity.Property(i => i.Status).HasMaxLength(200);
+            entity.Property(i => i.InitialStatus).HasMaxLength(200);
+            entity.HasIndex(i => i.ExternalId).IsUnique();
+            entity.HasIndex(i => i.Key).IsUnique();
+            entity.HasMany(i => i.StatusChanges).WithOne().HasForeignKey(c => c.IssueId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<IssueStatusChange>(entity =>
+        {
+            entity.Property(c => c.FromStatus).HasMaxLength(200);
+            entity.Property(c => c.ToStatus).HasMaxLength(200);
+        });
     }
 
     private sealed class UtcDateTimeConverter() : ValueConverter<DateTime, DateTime>(

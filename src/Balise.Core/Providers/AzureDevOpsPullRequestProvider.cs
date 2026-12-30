@@ -25,7 +25,12 @@ public sealed class AzureDevOpsPullRequestProvider(HttpClient httpClient) : IPul
     private static readonly string[] AppDescriptors = ["svc.", "s2s.", "aadsp."];
 
     private readonly ProviderApi _api = new(
-        httpClient, "Azure DevOps", Host, "Code (Read)", new JsonSerializerOptions(JsonSerializerDefaults.Web));
+        httpClient,
+        "Azure DevOps",
+        Host,
+        "pull requests",
+        "Code (Read)",
+        new JsonSerializerOptions(JsonSerializerDefaults.Web));
 
     public GitProvider Provider => GitProvider.AzureDevOps;
 

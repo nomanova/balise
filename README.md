@@ -2,7 +2,8 @@
 
 Balise analyses git repositories and shows engineering activity over time: commits, lines added and removed,
 active contributors and active days, per repository and per contributor. For repositories on Bitbucket Cloud and
-Azure DevOps Services, it also shows the cycle time of pull requests.
+Azure DevOps Services, it also shows the cycle time of pull requests. With Jira Cloud connected, it shows when the
+work on their issues started.
 
 ## Running
 
@@ -20,6 +21,10 @@ and enter `x-token-auth` as the username. Without the second scope, commits are 
 not.
 
 On Azure DevOps, create a personal access token with the scope **Code (Read)**. Any username works.
+
+To connect Jira Cloud, create an [API token with scopes](https://id.atlassian.com/manage-profile/security/api-tokens)
+for Jira, with only the scope `read:jira-work`. Enter it on the **Jira** page with the site address and the email address
+of the account. The account needs to be able to see the issues.
 
 > [!WARNING]
 > Balise has no authentication yet. Anyone who can reach it can see all data and change repositories, so only run
@@ -93,6 +98,14 @@ selected period, by UTC date.
   the account as a bot instead.
 - On Azure DevOps, **Approved with suggestions** counts as an approval, and **Wait for author** and **Rejected** as a
   change request.
+- With Jira connected, **Work started to pull request** runs from the first time that the issue got one of the chosen
+  statuses until the pull request was ready for review. An issue created in such a status starts at its creation. This
+  phase overlaps with the next one, and is not part of the cycle time.
+- Issues are found by their key in the title of a pull request, such as `WEB-12`. Only the first pull request of an
+  issue counts, in any repository, leaving out declined ones. The phase is also not known when the issue only got the
+  status after the pull request was ready, or was moved to another Jira project.
+- Balise stores the key, type and status history of these issues, not their title or description. Changing which
+  statuses count applies immediately.
 - Pull requests merged before the import period, set with `PullRequestHistory`, do not count. Some are still imported
   because they were updated later, such as by a comment.
 - Providers limit the number of requests. When the limit is reached, the import continues at the next sync, so

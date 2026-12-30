@@ -73,9 +73,9 @@ The [DORA metrics](https://dora.dev/guides/dora-metrics/), per service and team.
 
 ## 5. Planning and investment
 
-- [ ] **Issue tracker integration:** Azure Boards and Jira, linked through issue keys in branches, commits and pull
-  requests, and through the work item links of Azure DevOps.
-- [ ] **Start of the work:** measure from the moment the work item became active until the pull request. Git does not
+- [ ] **Issue tracker integration:** Jira Cloud is done, linked through issue keys in the titles of pull requests. Azure
+  Boards is not, nor are keys in branches and commits.
+- [x] **Start of the work:** measure from the moment the work item became active until the pull request. Git does not
   show work before the first commit.
 - [ ] **Issue flow:** cycle time, throughput, work in progress and time spent blocked.
 - [ ] **Investment balance:** share of effort going to features, maintenance, bugs and unplanned work.

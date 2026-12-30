@@ -69,6 +69,20 @@ public sealed class CycleTimeTests
         Assert.Equal(new CycleTime(Hours(20), Hours(6), Hours(3), Hours(0), Hours(11)), time);
     }
 
+    [Theory]
+    [InlineData(-5, 11)]
+    [InlineData(6, 0)]
+    [InlineData(7, null)]
+    public void Time_from_the_start_of_the_work_ends_when_the_pull_request_is_ready(int started, int? expected)
+    {
+        var timeline = Create(first: -1, merged: 20, reviews: [], approvals: [], ready: 6);
+
+        var time = CycleTime.From(timeline with { WorkStartedAt = Created.AddHours(started) });
+
+        Assert.Equal(expected is { } hours ? Hours(hours) : null, time.FromWorkStart);
+        Assert.Equal((Hours(21), Hours(7)), (time.Total, time.ToPullRequest));
+    }
+
     [Fact]
     public void Summary_interpolates_and_skips_unknown_durations()
     {

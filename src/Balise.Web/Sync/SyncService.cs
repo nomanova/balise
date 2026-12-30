@@ -5,6 +5,7 @@ using Balise.Core.Entities;
 using Balise.Core.Git;
 using Balise.Core.Providers;
 using Balise.Data;
+using Balise.Data.Issues;
 using Balise.Data.PullRequests;
 using Balise.Data.Sync;
 using Microsoft.EntityFrameworkCore;
@@ -21,6 +22,7 @@ public sealed class SyncService(
     IDbContextFactory<BaliseDbContext> contextFactory,
     RepositorySynchronizer synchronizer,
     PullRequestSynchronizer pullRequestSynchronizer,
+    IssueSynchronizer issueSynchronizer,
     IOptions<BaliseOptions> options,
     ILogger<SyncService> logger) : BackgroundService
 {
@@ -40,6 +42,21 @@ public sealed class SyncService(
 
     public SyncProgress? GetProgress(int repositoryId) =>
         _active.TryGetValue(repositoryId, out var sync) ? sync.Progress : null;
+
+    /// <summary>Requests a sync of every repository, such as after connecting to Jira.</summary>
+    public async Task RequestAllAsync(CancellationToken cancellationToken = default)
+    {
+        List<int> ids;
+        await using (var context = await contextFactory.CreateDbContextAsync(cancellationToken))
+        {
+            ids = await context.Repositories.Select(r => r.Id).ToListAsync(cancellationToken);
+        }
+
+        foreach (var id in ids)
+        {
+            await RequestAsync(id, cancellationToken);
+        }
+    }
 
     /// <summary>Requests a sync and returns without waiting for it.</summary>
     public async Task RequestAsync(int repositoryId, CancellationToken cancellationToken = default)
@@ -208,6 +225,7 @@ public sealed class SyncService(
                 logger.LogInformation("Syncing repository {RepositoryId}", repositoryId);
                 await synchronizer.SyncAsync(repositoryId, ReportProgress, sync.Cancellation.Token);
                 pullRequestError = await SyncPullRequestsAsync(repositoryId, ReportProgress, sync.Cancellation.Token);
+                await SyncIssuesAsync(repositoryId, ReportProgress, sync.Cancellation.Token);
                 logger.LogInformation("Synced repository {RepositoryId}", repositoryId);
             }
             catch (Exception) when (sync.Cancellation.IsCancellationRequested)
@@ -269,6 +287,27 @@ public sealed class SyncService(
         {
             logger.LogError(exception, "Importing pull requests of repository {RepositoryId} failed", repositoryId);
             return "An unexpected error occurred. See the application log for details.";
+        }
+    }
+
+    /// <summary>
+    /// Imports the issues of the pull requests stored so far. A failure does not fail the sync, and is shown with the
+    /// connection to Jira.
+    /// </summary>
+    private async Task SyncIssuesAsync(
+        int repositoryId, Action<SyncProgress> onProgress, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await issueSynchronizer.SyncAsync(repositoryId, onProgress, cancellationToken);
+        }
+        catch (Exception exception) when (exception is ProviderException or GitException)
+        {
+            logger.LogWarning(exception, "Importing issues of repository {RepositoryId} stopped", repositoryId);
+        }
+        catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
+        {
+            logger.LogError(exception, "Importing issues of repository {RepositoryId} failed", repositoryId);
         }
     }
 

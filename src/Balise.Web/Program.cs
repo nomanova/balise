@@ -1,5 +1,6 @@
 using Balise.Core;
 using Balise.Core.Git;
+using Balise.Core.Issues;
 using Balise.Core.Providers;
 using Balise.Data;
 using Balise.Web.Components;
@@ -39,6 +40,7 @@ var providerClient = new HttpClient(new SocketsHttpHandler
 };
 builder.Services.AddSingleton<IPullRequestProvider>(new BitbucketPullRequestProvider(providerClient));
 builder.Services.AddSingleton<IPullRequestProvider>(new AzureDevOpsPullRequestProvider(providerClient));
+builder.Services.AddSingleton<IJiraClient>(new JiraClient(providerClient));
 builder.Services.AddBaliseData(baliseOptions.DatabasePath);
 builder.Services.AddSingleton<SyncService>();
 builder.Services.AddHostedService(services => services.GetRequiredService<SyncService>());

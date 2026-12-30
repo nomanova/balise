@@ -1,13 +1,15 @@
 namespace Balise.Core.Metrics;
 
 /// <summary>The moments in the life of a merged pull request. Reviews are only those that count.</summary>
+/// <param name="WorkStartedAt">When work on its issue started, or null when not known.</param>
 public sealed record PullRequestTimeline(
     DateTime? FirstCommitAt,
     DateTime CreatedAt,
     DateTime? ReadyAt,
     DateTime MergedAt,
     IReadOnlyList<DateTime> Reviews,
-    IReadOnlyList<DateTime> Approvals);
+    IReadOnlyList<DateTime> Approvals,
+    DateTime? WorkStartedAt = null);
 
 /// <summary>How long a merged pull request took. A phase is null when it cannot be determined.</summary>
 /// <param name="Total">From the first commit to the merge, or from its creation when the first commit is not known.</param>
@@ -18,12 +20,17 @@ public sealed record PullRequestTimeline(
 /// <param name="ToFirstResponse">From then until the first review. Includes the time spent on reviewing.</param>
 /// <param name="ToLastApproval">From the first review until the last approval. Zero when they are the same.</param>
 /// <param name="ToMerge">From the last approval until the merge.</param>
+/// <param name="FromWorkStart">
+/// From the start of the work on the issue until the pull request was ready for review. This overlaps with
+/// <paramref name="ToPullRequest"/> and is not part of the total. Null when the issue was only updated afterwards.
+/// </param>
 public sealed record CycleTime(
     TimeSpan Total,
     TimeSpan? ToPullRequest,
     TimeSpan? ToFirstResponse,
     TimeSpan? ToLastApproval,
-    TimeSpan? ToMerge)
+    TimeSpan? ToMerge,
+    TimeSpan? FromWorkStart = null)
 {
     public static CycleTime From(PullRequestTimeline timeline)
     {
@@ -47,7 +54,8 @@ public sealed record CycleTime(
             ready - start,
             firstReview - ready,
             lastApproval - firstReview,
-            timeline.MergedAt - lastApproval);
+            timeline.MergedAt - lastApproval,
+            timeline.WorkStartedAt <= ready ? ready - timeline.WorkStartedAt : null);
     }
 
     private static DateTime? FindFirst(IEnumerable<DateTime> times, DateTime until) =>

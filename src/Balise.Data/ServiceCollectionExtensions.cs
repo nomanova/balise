@@ -1,4 +1,5 @@
 using Balise.Data.Contributors;
+using Balise.Data.Issues;
 using Balise.Data.Metrics;
 using Balise.Data.Projects;
 using Balise.Data.PullRequests;
@@ -21,6 +22,8 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<RepositorySynchronizer>();
         services.AddSingleton<PullRequestSynchronizer>();
         services.AddSingleton<ProviderAccountService>();
+        services.AddSingleton<JiraService>();
+        services.AddSingleton<IssueSynchronizer>();
         services.AddSingleton<ActivityService>();
         services.AddSingleton<CycleTimeService>();
         return services;
